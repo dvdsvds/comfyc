@@ -289,7 +289,8 @@ fn stoke_project_builds_with_f5() {
     let b = build::build_with_stoke(&demo, &env).unwrap();
     assert!(!b.ok);
     let d = b.diagnostics.first().unwrap_or_else(|| panic!("{}", b.output));
-    assert_eq!((d.file.clone(), d.line), (main, 2), "{}", b.output);
+    // Windows는 같은 폴더를 RUNNER~1 같은 짧은 이름으로도 적어서, 실제 파일로 비교해요.
+    assert_eq!((d.file.canonicalize().unwrap(), d.line), (main.canonicalize().unwrap(), 2), "{}", b.output);
 }
 
 /// lldb-dap이 있어야 해요: COMFYC_LLDB_DAP=<경로> cargo test -- --ignored debugger

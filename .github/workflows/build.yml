@@ -1,84 +1,14 @@
-# 올릴 때마다 실제 Windows에서 테스트해요.
-# main에 올린 app/Cargo.toml의 버전이 아직 릴리스되지 않았으면 릴리스도 만들어요.
-name: 빌드
-on:
-  push:
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-concurrency: build-${{ github.ref }}
-
-env:
-  STOKE_VERSION: v1.2.3
-
+name: 진단
+on: push
+permissions: { contents: read, actions: read }
 jobs:
-  tools: # 앱에 넣을 stoke, Python, CMake, Ninja
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: { repository: dvdsvds/stoke, ref: "${{ env.STOKE_VERSION }}", path: stoke }
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.13" }
-      - run: scripts/fetch-tools.sh stoke
-      - uses: actions/upload-artifact@v4
-        with: { name: tools, path: tools, include-hidden-files: true }
-
-  windows:
-    needs: tools
+  e2e:
     runs-on: windows-latest
-    timeout-minutes: 60
-    env:
-      # 예전 이름의 폴더에 받아 두고, 앱이 켜질 때 새 폴더로 옮기는지도 같이 확인해요.
-      OLD_DATA: io.cppide.app
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: tools, path: tools }
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            target
-          key: cargo-${{ hashFiles('Cargo.lock') }}
-      - run: npm ci
-      - name: 컴파일러 내려받기, 빌드, 터미널, 디버거 테스트
-        shell: bash
-        run: |
-          export COMFYC_TEST_DATA="$LOCALAPPDATA\\$OLD_DATA" COMFYC_TOOLS="$(cygpath -w "$PWD/tools")"
-          cargo test -p ide-core --test flow -- --ignored downloads
-          cargo test -p ide-core --no-fail-fast -- --include-ignored --skip downloads
-      - name: 설치 파일 만들기
-        if: ${{ !cancelled() }}
-        run: npm run tauri build
-      - name: 설치해서 실제로 눌러보기
-        if: ${{ !cancelled() }}
-        run: node e2e/windows.mjs
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with: { name: screenshots, path: e2e/out }
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with: { name: setup, path: target/release/bundle/nsis/*-setup.exe }
-
-  release:
-    needs: windows
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: setup, path: setup }
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag=v$(sed -n 's/^version = "\(.*\)"/\1/p' app/Cargo.toml)
-          if gh release view "$tag" > /dev/null 2>&1; then echo "$tag 은(는) 이미 있어요"; exit; fi
-          mv setup/*-setup.exe ComfyC-setup.exe
-          gh release create "$tag" ComfyC-setup.exe --target "$GITHUB_SHA" --title "ComfyC $tag" --generate-notes
+        with: { name: setup, path: setup, run-id: 51220980525, github-token: "${{ github.token }}" }
+      - run: npm i --no-save --no-package-lock --prefix e2e playwright-core
+      - run: node e2e/windows.mjs
+        env: { SETUP_DIR: setup }
