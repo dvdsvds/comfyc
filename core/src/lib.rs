@@ -2,6 +2,8 @@
 pub mod build;
 pub mod debug;
 pub mod files;
+pub mod git;
+pub mod language;
 pub mod run;
 pub mod toolchain;
 pub mod update;

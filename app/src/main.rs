@@ -2,7 +2,7 @@
 
 mod fs;
 
-use ide_core::{build, debug, files, run, toolchain, update};
+use ide_core::{build, debug, files, git as git_tool, language, run, toolchain, update};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -103,6 +103,51 @@ enum DebugEvent {
     Closed(String),
 }
 
+fn forward(events: Channel<DebugEvent>) -> impl Fn(debug::Event) + Send + 'static {
+    move |event| {
+        let _ = events.send(match event {
+            debug::Event::Message(m) => DebugEvent::Message(m),
+            debug::Event::Closed(e) => DebugEvent::Closed(e),
+        });
+    }
+}
+
+/// 자동완성(clangd)을 시작해요. 메시지는 디버거와 같은 debug_send, debug_stop으로 주고받아요.
+#[tauri::command]
+async fn language_start(app: AppHandle, state: State<'_, Debuggers>, id: String, events: Channel<DebugEvent>) -> Res<()> {
+    let dir = data_dir(&app)?;
+    let tc = toolchain::find(&dir).ok_or("컴파일러가 아직 설치되지 않았어요")?;
+    let (program, args) = language::server(&dir, &tc)?;
+    let adapter = debug::Adapter::start("자동완성 도구", &program, &args, &toolchain::env(&dir), forward(events))?;
+    state.0.lock().unwrap().insert(id, adapter);
+    Ok(())
+}
+
+#[tauri::command]
+async fn language_commands(app: AppHandle, root: PathBuf, active: PathBuf) -> Res<Vec<language::Command>> {
+    let dir = data_dir(&app)?;
+    let tc = toolchain::find(&dir).ok_or("컴파일러가 아직 설치되지 않았어요")?;
+    blocking(move || language::commands(&dir, &root, &active, &tc)).await
+}
+
+/// 오류 문구마다 한국어 해결 방법을 찾아요.
+#[tauri::command]
+fn explain(messages: Vec<String>) -> Vec<Option<String>> {
+    messages.iter().map(|m| build::explain(m)).collect()
+}
+
+#[tauri::command]
+async fn format_code(app: AppHandle, file: PathBuf, text: String, lines: Option<(u32, u32)>) -> Res<String> {
+    let dir = data_dir(&app)?;
+    blocking(move || language::format(&dir, &file, &text, lines)).await
+}
+
+#[tauri::command]
+async fn git(app: AppHandle, cwd: PathBuf, args: Vec<String>, input: Option<String>) -> Res<String> {
+    let env = toolchain::env(&data_dir(&app)?);
+    blocking(move || git_tool::run(&cwd, &args, input.as_deref(), &env)).await
+}
+
 /// 빌드한 프로그램 중 무엇을 디버깅할지 알려줘요.
 #[tauri::command]
 async fn debug_target(root: PathBuf, active: PathBuf, launch: run::Launch) -> Res<run::Launch> {
@@ -117,12 +162,7 @@ async fn debug_target(root: PathBuf, active: PathBuf, launch: run::Launch) -> Re
 async fn debug_start(app: AppHandle, state: State<'_, Debuggers>, id: String, events: Channel<DebugEvent>) -> Res<()> {
     let dir = data_dir(&app)?;
     let program = debug::find(&dir).ok_or("디버거(lldb-dap)를 찾지 못했어요")?;
-    let adapter = debug::Adapter::start(&program, &toolchain::env(&dir), move |event| {
-        let _ = events.send(match event {
-            debug::Event::Message(m) => DebugEvent::Message(m),
-            debug::Event::Closed(e) => DebugEvent::Closed(e),
-        });
-    })?;
+    let adapter = debug::Adapter::start("디버거", &program, &[], &toolchain::env(&dir), forward(events))?;
     state.0.lock().unwrap().insert(id, adapter);
     Ok(())
 }
@@ -130,7 +170,7 @@ async fn debug_start(app: AppHandle, state: State<'_, Debuggers>, id: String, ev
 #[tauri::command]
 fn debug_send(state: State<Debuggers>, id: String, message: String) -> Res<()> {
     let adapter = state.0.lock().unwrap().get(&id).cloned();
-    adapter.ok_or("디버거가 이미 끝났어요")?.send(&message)
+    adapter.ok_or("이미 끝났어요")?.send(&message)
 }
 
 #[tauri::command]
@@ -316,6 +356,11 @@ fn main() {
             debug_send,
             debug_stop,
             debug_terminal,
+            language_start,
+            language_commands,
+            explain,
+            format_code,
+            git,
             terminal_start,
             terminal_stop,
             terminal_stop_all,

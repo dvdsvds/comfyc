@@ -81,6 +81,16 @@ fn hello_with_korean_input_and_exit_code() {
 }
 
 #[test]
+fn git_sees_sources_but_not_build_results() {
+    let (_d, root) = project(&[("한글.cpp", "int main(){}")]);
+    let git = |args: &[&str]| ide_core::git::run(&root, &args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), None, &[]);
+    assert!(git(&["status"]).is_err());
+    git(&["init", "-q", "-b", "main"]).unwrap();
+    assert!(build::build(&root, &root.join("한글.cpp"), &tc()).unwrap().ok);
+    assert_eq!(git(&["status", "--porcelain=v1", "-z", "--untracked-files=all"]).unwrap(), "?? 한글.cpp\0");
+}
+
+#[test]
 fn c_files_are_built_as_c() {
     // class와 new는 C++에서만 예약어라서, C로 컴파일해야만 통과해요.
     let (_d, root) = project(&[
@@ -310,7 +320,7 @@ fn debugger_stops_at_breakpoint_and_reads_input() {
 
     let (tx, rx) = mpsc::channel();
     let dap = debug::find(&data()).expect("lldb-dap");
-    let adapter = debug::Adapter::start(&dap, &[], move |e| {
+    let adapter = debug::Adapter::start("디버거", &dap, &[], &[], move |e| {
         let _ = tx.send(match e {
             debug::Event::Message(m) => serde_json::from_str::<Value>(&m).unwrap(),
             debug::Event::Closed(e) => json!({ "closed": e }),
@@ -371,4 +381,87 @@ fn debugger_stops_at_breakpoint_and_reads_input() {
         text += &out.recv_timeout(Duration::from_secs(10)).unwrap();
     }
     assert!(text.contains("[exit 0]"), "{text}");
+}
+
+/// clangd가 F5와 같은 옵션으로 코드를 분석하는지 봐요: COMFYC_CLANGD=<경로> cargo test -- --ignored completion
+#[test]
+#[ignore]
+fn completion_and_live_errors_work() {
+    use ide_core::{debug, language};
+    use serde_json::{json, Value};
+
+    let source = "#include <bits/stdc++.h>\n#include \"calc.h\"\nint main() {\n  std::vector<int> v;\n  v.\n}\n";
+    let (_d, root) = project(&[
+        ("src/main.cpp", source),
+        ("include/calc.h", "#pragma once\nint add(int a, int b);\n"),
+        ("src/calc.cpp", "#include \"calc.h\"\nint add(int a, int b) { return a + b + oops; }\n"),
+        ("c/main.c", "#include <stdio.h>\nint main(void) { int class = 1; printf(\"%d\", class); return 0; }\n"),
+    ]);
+    let (clangd, args) = language::server(&data(), &tc()).unwrap();
+    let path = |parts: &[&str]| -> PathBuf { [root.clone()].into_iter().chain(parts.iter().map(PathBuf::from)).collect() };
+
+    let (tx, rx) = mpsc::channel();
+    let server = debug::Adapter::start("clangd", &clangd, &args, &[], move |e| {
+        let _ = tx.send(match e {
+            debug::Event::Message(m) => serde_json::from_str::<Value>(&m).unwrap(),
+            debug::Event::Closed(e) => json!({ "closed": e }),
+        });
+    })
+    .unwrap();
+    let send = |m: Value| server.send(&m.to_string()).unwrap();
+    let wait = |found: &dyn Fn(&Value) -> bool| loop {
+        let m = rx.recv_timeout(Duration::from_secs(60)).expect("clangd가 답하지 않았어요");
+        assert!(m.get("closed").is_none(), "{m}");
+        if found(&m) {
+            return m;
+        }
+    };
+    let uri = |p: &PathBuf| {
+        let p = p.display().to_string().replace('\\', "/");
+        format!("file://{}{p}", if p.starts_with('/') { "" } else { "/" })
+    };
+    let open = |p: &PathBuf, language: &str| {
+        let changes: serde_json::Map<String, Value> = language::commands(&data(), &root, p, &tc())
+            .unwrap()
+            .into_iter()
+            .map(|c| (c.file.display().to_string(), json!({ "workingDirectory": c.cwd, "compilationCommand": c.args })))
+            .collect();
+        send(json!({ "jsonrpc": "2.0", "method": "workspace/didChangeConfiguration", "params": { "settings": { "compilationDatabaseChanges": changes } } }));
+        let text = std::fs::read_to_string(p).unwrap();
+        send(json!({ "jsonrpc": "2.0", "method": "textDocument/didOpen", "params": { "textDocument": { "uri": uri(p), "languageId": language, "version": 1, "text": text } } }));
+    };
+    let diagnostics = |name: &str| {
+        let m = wait(&|m| m["method"] == "textDocument/publishDiagnostics" && m["params"]["uri"].as_str().unwrap().ends_with(name));
+        m["params"]["diagnostics"].as_array().unwrap().iter().map(|d| d["message"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+    };
+
+    send(json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "processId": null, "rootUri": null, "capabilities": {} } }));
+    wait(&|m| m["id"] == 1);
+    send(json!({ "jsonrpc": "2.0", "method": "initialized", "params": {} }));
+
+    let calc = path(&["src", "calc.cpp"]);
+    open(&calc, "cpp");
+    let errors = diagnostics("calc.cpp");
+    assert!(errors.len() == 1 && errors[0].contains("oops"), "{errors:?}");
+    assert!(build::explain(&errors[0]).is_some());
+
+    let main_c = path(&["c", "main.c"]);
+    open(&main_c, "c");
+    assert_eq!(diagnostics("main.c"), Vec::<String>::new());
+
+    let header = path(&["include", "calc.h"]);
+    open(&header, "cpp");
+    assert_eq!(diagnostics("calc.h"), Vec::<String>::new());
+
+    let main = path(&["src", "main.cpp"]);
+    open(&main, "cpp");
+    let errors = diagnostics("main.cpp");
+    assert!(!errors.iter().any(|e| e.contains("not found")), "{errors:?}");
+    send(json!({ "jsonrpc": "2.0", "id": 2, "method": "textDocument/completion", "params": { "textDocument": { "uri": uri(&main) }, "position": { "line": 4, "character": 4 } } }));
+    let list = wait(&|m| m["id"] == 2).to_string();
+    assert!(list.contains("push_back"), "{}", list.chars().take(500).collect::<String>());
+    server.stop();
+
+    let tidy = language::format(&data(), &main, "int main(){int a=1;\nif(a){a=2;}}\n", None).unwrap();
+    assert!(tidy.contains("\n    int a = 1;"), "{tidy}");
 }

@@ -9,7 +9,9 @@
 2. 코드를 쓰고 `F5`를 눌러요. 중지는 `Shift+F5`예요. 저장은 자동이에요.
 3. 줄 번호 왼쪽을 클릭해 중단점을 만들고 `F5`를 누르면 디버깅해요. `F10` 한 줄 실행, `F11` 함수 안으로, `F5` 계속이에요.
    중단점이 있어도 그냥 실행하려면 `Ctrl+F5`를 눌러요.
-4. **터미널** 탭에서 `stoke init`, `stoke add fmt` 같은 명령을 바로 쓸 수 있어요.
+4. 쓰는 동안 자동완성과 오류가 바로 나와요. `F12` 정의로 이동, `Shift+Alt+F` 코드 정리예요.
+5. 왼쪽 **소스 제어**에서 Git 커밋, 푸시, 비교를 할 수 있어요.
+6. **터미널** 탭에서 `stoke init`, `stoke add fmt` 같은 명령을 바로 쓸 수 있어요.
 
 F5가 하는 일은 폴더에 따라 달라요.
 
@@ -31,6 +33,8 @@ F5가 하는 일은 폴더에 따라 달라요.
 | `ui/src/workbench.ts` | VS Code 화면 띄우기, 기본 설정, 폴더 열기, 창 버튼 |
 | `core/src/debug.rs` | 디버거(lldb-dap) 실행과 메시지 전달 |
 | `ui/src/debug.ts` | VS Code 디버그 화면을 디버거에 연결 |
+| `core/src/language.rs`, `ui/src/language.ts` | 자동완성, 실시간 오류(clangd), 코드 정리 |
+| `core/src/git.rs`, `ui/src/git.ts` | 소스 제어 화면 |
 | `ui/src/build.ts` | F5 빌드와 실행, 오류를 문제 탭에 표시, 도구 설치 |
 | `core/src/update.rs`, `ui/src/update.ts` | 새 버전 확인과 설치 |
 | `ui/src/terminal.ts` | VS Code 터미널을 Rust 터미널에 연결 |

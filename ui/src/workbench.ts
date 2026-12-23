@@ -151,6 +151,7 @@ await initialize(
       "extensions.ignoreRecommendations": true,
       "terminal.integrated.profiles.windows": { PowerShell: { path: "powershell.exe", icon: "terminal-powershell" } },
       "terminal.integrated.defaultProfile.windows": "PowerShell",
+      "editor.inlayHints.enabled": "offUnlessPressed",
       "debug.openDebug": "openOnSessionStart", // 멈추기 전에 열려 있어야 변수(Locals)가 저절로 펼쳐져요.
       "terminal.integrated.commandsToSkipShell": ["comfyc.start", "comfyc.run", "comfyc.stop"], // 터미널을 쓰는 중에도 F5가 돼요.
       "terminal.integrated.fontFamily": 'Consolas, "D2Coding", "Noto Sans Mono CJK KR", monospace',
@@ -197,10 +198,35 @@ const { setAsDefaultApi, registerFileUrl } = registerExtension(
     contributes: {
       breakpoints: [{ language: "cpp" }, { language: "c" }],
       debuggers: [{ type: "comfyc", label: "C++", languages: ["cpp", "c"] }],
+      viewsWelcome: [{ view: "scm", contents: "이 폴더는 아직 Git으로 관리되지 않아요.\n[리포지토리 초기화](command:comfyc.git.init)" }],
+      colors: [
+        ["modified", "수정된 파일", "#E2C08D", "#895503"],
+        ["added", "추가된 파일", "#81B88B", "#587C0C"],
+        ["deleted", "삭제된 파일", "#C74E39", "#AD0707"],
+        ["renamed", "이름이 바뀐 파일", "#73C991", "#007100"],
+        ["untracked", "추적되지 않은 파일", "#73C991", "#007100"],
+        ["conflicting", "충돌한 파일", "#E4676B", "#AD0707"],
+      ].map(([id, description, dark, light]) => ({
+        id: `gitDecoration.${id}ResourceForeground`, description, defaults: { dark, light, highContrast: dark, highContrastLight: light },
+      })),
       commands: [
         { command: "comfyc.start", title: "ComfyC: 실행 (중단점이 있으면 디버깅)", icon: "$(play)" },
         { command: "comfyc.run", title: "ComfyC: 디버깅 없이 실행" },
         { command: "comfyc.update", title: "ComfyC: 업데이트 확인" },
+        { command: "comfyc.git.init", title: "리포지토리 초기화", category: "Git" },
+        { command: "comfyc.git.refresh", title: "새로 고침", category: "Git", icon: "$(refresh)" },
+        { command: "comfyc.git.commit", title: "커밋", category: "Git", icon: "$(check)" },
+        { command: "comfyc.git.push", title: "푸시", category: "Git" },
+        { command: "comfyc.git.pull", title: "풀", category: "Git" },
+        { command: "comfyc.git.sync", title: "동기화", category: "Git" },
+        { command: "comfyc.git.checkout", title: "브랜치 바꾸기...", category: "Git" },
+        { command: "comfyc.git.openFile", title: "파일 열기", category: "Git", icon: "$(go-to-file)" },
+        { command: "comfyc.git.stage", title: "변경 내용 스테이징", category: "Git", icon: "$(add)" },
+        { command: "comfyc.git.unstage", title: "스테이징 취소", category: "Git", icon: "$(remove)" },
+        { command: "comfyc.git.discard", title: "변경 내용 취소", category: "Git", icon: "$(discard)" },
+        { command: "comfyc.git.stageAll", title: "모든 변경 내용 스테이징", category: "Git", icon: "$(add)" },
+        { command: "comfyc.git.unstageAll", title: "모두 스테이징 취소", category: "Git", icon: "$(remove)" },
+        { command: "comfyc.git.discardAll", title: "모든 변경 내용 취소", category: "Git", icon: "$(discard)" },
         { command: "comfyc.stop", title: "ComfyC: 실행 중지", icon: "$(debug-stop)" },
       ],
       keybindings: [
@@ -216,6 +242,25 @@ const { setAsDefaultApi, registerFileUrl } = registerExtension(
       ],
       menus: {
         "editor/title/run": [{ command: "comfyc.start", when: "resourceLangId == cpp || resourceLangId == c" }],
+        commandPalette: ["openFile", "stage", "unstage", "discard", "stageAll", "unstageAll", "discardAll"].map((c) => ({ command: `comfyc.git.${c}`, when: "false" })),
+        "scm/title": [
+          { command: "comfyc.git.commit", when: "scmProvider == comfygit", group: "navigation@1" },
+          { command: "comfyc.git.refresh", when: "scmProvider == comfygit", group: "navigation@2" },
+          { command: "comfyc.git.pull", when: "scmProvider == comfygit", group: "1@1" },
+          { command: "comfyc.git.push", when: "scmProvider == comfygit", group: "1@2" },
+          { command: "comfyc.git.checkout", when: "scmProvider == comfygit", group: "1@3" },
+        ],
+        "scm/resourceGroup/context": [
+          { command: "comfyc.git.discardAll", when: "scmProvider == comfygit && scmResourceGroup == working", group: "inline@1" },
+          { command: "comfyc.git.stageAll", when: "scmProvider == comfygit && scmResourceGroup != index", group: "inline@2" },
+          { command: "comfyc.git.unstageAll", when: "scmProvider == comfygit && scmResourceGroup == index", group: "inline@2" },
+        ],
+        "scm/resourceState/context": [
+          { command: "comfyc.git.openFile", when: "scmProvider == comfygit", group: "inline@0" },
+          { command: "comfyc.git.discard", when: "scmProvider == comfygit && scmResourceGroup == working", group: "inline@1" },
+          { command: "comfyc.git.stage", when: "scmProvider == comfygit && scmResourceGroup != index", group: "inline@2" },
+          { command: "comfyc.git.unstage", when: "scmProvider == comfygit && scmResourceGroup == index", group: "inline@2" },
+        ],
         "editor/title": [{ command: "comfyc.stop", when: "comfyc.running && !inDebugMode", group: "navigation" }],
       },
     },

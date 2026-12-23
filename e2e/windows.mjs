@@ -119,6 +119,44 @@ await step("터미널이 PowerShell이에요", async () => {
   await page.keyboard.press("Enter");
   await wait(5000);
 });
+await step("자동완성이 나와요", async () => {
+  await page.locator(".view-line", { hasText: "getline" }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("name.", { delay: 50 });
+  await page.locator(".suggest-widget .monaco-list-row", { hasText: "append" }).waitFor();
+});
+await step("쓰는 동안 오류를 알려줘요", async () => {
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+Shift+M");
+  await page.locator(".markers-panel").getByText("→").first().waitFor();
+});
+await step("저장소를 만들고 커밋해요", async () => {
+  await page.keyboard.press("Control+Shift+G");
+  await page.getByText("리포지토리 초기화").first().click();
+  await page.locator(".scm-view .resource", { hasText: "main.cpp" }).waitFor();
+  await page.locator(".scm-view .scm-input .monaco-editor").click();
+  await page.keyboard.type("첫 커밋");
+  await page.keyboard.press("Control+Enter");
+  await page.locator(".monaco-dialog-box").getByText("모두 커밋", { exact: true }).click();
+  for (const answer of ["테스트", "test@example.com"]) {
+    await page.locator(".quick-input-widget input").waitFor();
+    await page.keyboard.type(answer);
+    await page.keyboard.press("Enter");
+    await wait(1500);
+  }
+  await page.locator(".scm-view .resource").waitFor({ state: "detached" });
+});
+await step("바뀐 내용을 비교해요", async () => {
+  await page.locator(".view-line", { hasText: "getline" }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("// 바뀐 줄");
+  await page.keyboard.press("Control+S");
+  await page.locator(".scm-view .resource", { hasText: "main.cpp" }).click();
+  await page.locator(".monaco-diff-editor").waitFor();
+  await wait(1000);
+});
 await step("닫기 버튼에 색이 나와요", async () => {
   await page.locator("#win-close").hover();
   await wait(300);

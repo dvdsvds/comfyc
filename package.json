@@ -68,7 +68,8 @@
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "monaco-editor": "npm:@codingame/monaco-vscode-editor-api@41.0.0",
-    "vscode": "npm:@codingame/monaco-vscode-extension-api@41.0.0"
+    "vscode": "npm:@codingame/monaco-vscode-extension-api@41.0.0",
+    "vscode-languageclient": "^9.0.1"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1",

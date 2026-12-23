@@ -6,6 +6,8 @@ import type { ITerminalInstance } from "@codingame/monaco-vscode-api/vscode/vs/w
 import { ITerminalService } from "@codingame/monaco-vscode-terminal-service-override";
 import * as vscode from "vscode";
 import { registerDebugger } from "./debug";
+import { startGit } from "./git";
+import { startLanguage, type Language } from "./language";
 import { toNative, toUri } from "./native";
 import { checkForUpdate } from "./update";
 
@@ -28,6 +30,7 @@ export function activate(root: string) {
   let lastFile: string | undefined;
   let ready = false;
   let busy = false;
+  let language: Language | undefined;
 
   const remember = (e?: vscode.TextEditor) => { if (e?.document.uri.scheme === "file") lastFile = toNative(e.document.uri); };
   remember(vscode.window.activeTextEditor);
@@ -47,6 +50,13 @@ export function activate(root: string) {
     await setRunning(false);
   }
 
+  /** 실시간 오류에 이미 있는 것은 두 번 보여주지 않아요. */
+  const withoutLive = (uri: vscode.Uri, items: readonly vscode.Diagnostic[]) => {
+    const live = language?.live.get(uri.toString()) ?? [];
+    return items.filter((d) => !live.some((l) => l.severity === d.severity && l.range.start.line === d.range.start.line));
+  };
+  vscode.workspace.onDidChangeTextDocument((e) => { if (e.contentChanges.length) problems.delete(e.document.uri); });
+
   function show(result: BuildResult) {
     const byFile = new Map<string, vscode.Diagnostic[]>();
     for (const d of result.diagnostics) {
@@ -62,7 +72,10 @@ export function activate(root: string) {
       byFile.set(d.file, [...(byFile.get(d.file) ?? []), item]);
     }
     problems.clear();
-    for (const [file, items] of byFile) problems.set(vscode.Uri.parse(toUri(file).toString()), items);
+    for (const [file, items] of byFile) {
+      const uri = vscode.Uri.parse(toUri(file).toString());
+      problems.set(uri, withoutLive(uri, items));
+    }
   }
 
   async function openTerminal(name: string, { program, args, cwd }: Launch) {
@@ -101,6 +114,7 @@ export function activate(root: string) {
       const name = baseName(result.launch.cwd);
       const seconds = ((performance.now() - started) / 1000).toFixed(1);
       show(result);
+      void language?.refresh(); // stoke가 컴파일 방법을 바꿨을 수 있어요.
       log.clear();
       log.append(result.output || "문제 없이 빌드됐어요.\n");
       statusItem.text = result.ok ? `$(check) ${name} 빌드 완료 (${seconds}초)` : `$(error) ${name} 빌드 실패`;
@@ -162,5 +176,17 @@ export function activate(root: string) {
   CommandsRegistry.registerCommand("workbench.action.debug.run", () => run());
   void setRunning(false);
   vscode.commands.registerCommand("comfyc.update", () => checkForUpdate(true));
-  void prepare().then(() => checkForUpdate());
+  void prepare().then(async () => {
+    startGit(root);
+    void checkForUpdate();
+    if (!ready) return;
+    try {
+      language = await startLanguage(root, (uri) => {
+        const old = problems.get(uri);
+        if (old?.length) problems.set(uri, withoutLive(uri, old));
+      });
+    } catch (e) {
+      void vscode.window.showErrorMessage(`자동완성을 켜지 못했어요. ${String(e)}`);
+    }
+  });
 }

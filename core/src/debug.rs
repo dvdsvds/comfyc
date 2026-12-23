@@ -18,24 +18,29 @@ pub enum Event {
 pub struct Adapter {
     stdin: Mutex<Option<ChildStdin>>,
     child: Mutex<Child>,
+    label: &'static str,
 }
 
 impl Adapter {
+    /// label은 오류 문구에 쓰는 이름이에요. 같은 형식을 쓰는 clangd도 이걸로 실행해요.
     pub fn start(
+        label: &'static str,
         program: &Path,
+        args: &[OsString],
         env: &[(String, OsString)],
         on_event: impl Fn(Event) + Send + 'static,
     ) -> Result<Arc<Self>, String> {
         let mut child = hidden_command(program)
+            .args(args)
             .envs(env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|e| format!("디버거를 실행할 수 없어요: {} ({e})", program.display()))?;
+            .map_err(|e| format!("{label} 실행에 실패했어요: {} ({e})", program.display()))?;
         let stdin = child.stdin.take();
-        let mut stdout = BufReader::new(child.stdout.take().ok_or("디버거와 연결하지 못했어요")?);
-        let mut stderr = child.stderr.take().ok_or("디버거와 연결하지 못했어요")?;
+        let mut stdout = BufReader::new(child.stdout.take().ok_or("프로그램과 연결하지 못했어요")?);
+        let mut stderr = child.stderr.take().ok_or("프로그램과 연결하지 못했어요")?;
         let errors = std::thread::spawn(move || {
             let mut text = Vec::new();
             let _ = stderr.read_to_end(&mut text);
@@ -47,15 +52,15 @@ impl Adapter {
             }
             on_event(Event::Closed(errors.join().unwrap_or_default()));
         });
-        Ok(Arc::new(Self { stdin: Mutex::new(stdin), child: Mutex::new(child) }))
+        Ok(Arc::new(Self { stdin: Mutex::new(stdin), child: Mutex::new(child), label }))
     }
 
     pub fn send(&self, message: &str) -> Result<(), String> {
         let mut stdin = self.stdin.lock().unwrap();
-        let pipe = stdin.as_mut().ok_or("디버거가 이미 끝났어요")?;
+        let pipe = stdin.as_mut().ok_or_else(|| format!("{}가 이미 끝났어요", self.label))?;
         write!(pipe, "Content-Length: {}\r\n\r\n{message}", message.len())
             .and_then(|_| pipe.flush())
-            .map_err(|e| format!("디버거와 연결이 끊겼어요 ({e})"))
+            .map_err(|e| format!("{}와 연결이 끊겼어요 ({e})", self.label))
     }
 
     pub fn stop(&self) {

@@ -50,7 +50,7 @@ pub fn is_source(path: &Path) -> bool {
     has_ext(path, &["cpp", "cc", "cxx", "c"])
 }
 
-fn is_c(path: &Path) -> bool {
+pub fn is_c(path: &Path) -> bool {
     has_ext(path, &["c"])
 }
 
@@ -81,13 +81,13 @@ fn local_includes(src: &str) -> Vec<String> {
         .collect()
 }
 
-struct Project {
+pub struct Project {
     files: Vec<PathBuf>,
     with_main: HashSet<PathBuf>,
 }
 
 impl Project {
-    fn scan(root: &Path) -> Result<Self, String> {
+    pub fn scan(root: &Path) -> Result<Self, String> {
         let files: Vec<PathBuf> = files::list(root)?.into_iter().filter(|e| !e.is_dir).map(|e| e.path).collect();
         let with_main = files
             .iter()
@@ -98,7 +98,7 @@ impl Project {
     }
 
     /// main 파일 + 같은 폴더의 main 없는 파일 + include한 헤더와 이름이 같은 소스
-    fn plan(&self, root: &Path, main: &Path) -> Plan {
+    pub fn plan(&self, root: &Path, main: &Path) -> Plan {
         let mut sources = BTreeSet::from([main.to_path_buf()]);
         for f in &self.files {
             if is_source(f) && f.parent() == main.parent() && !self.with_main.contains(f) {
@@ -158,7 +158,10 @@ impl Project {
 
 /// 지금 보고 있는 파일을 기준으로 무엇을 컴파일할지 정해요.
 pub fn plan(root: &Path, active: &Path) -> Result<Plan, String> {
-    let project = Project::scan(root)?;
+    plan_in(&Project::scan(root)?, root, active)
+}
+
+pub fn plan_in(project: &Project, root: &Path, active: &Path) -> Result<Plan, String> {
     if project.with_main.contains(active) {
         return Ok(project.plan(root, active));
     }
@@ -180,6 +183,31 @@ const BITS_STDCPP: &str = include_str!("../support/bits_stdc++.h");
 /// Windows 콘솔에서 한글이 깨지지 않게 하는 코드예요. 실행 파일에 같이 들어가요.
 const UTF8_CONSOLE: &str = include_str!("../support/utf8_console.cpp");
 
+/// 표준 라이브러리에 없는 헤더를 준비해요.
+pub fn write_support(dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(dir.join("bits"))
+        .and_then(|_| fs::write(dir.join("bits").join("stdc++.h"), BITS_STDCPP))
+        .map_err(|e| format!("빌드 폴더를 준비하지 못했어요 ({e})"))
+}
+
+/// 빌드와 자동완성이 함께 쓰는 컴파일 옵션이에요. 언어 옵션은 소스 파일에만 붙어요.
+pub fn compile_flags(unit: &Path, include_dirs: &[PathBuf], support: &Path) -> Vec<OsString> {
+    // clang++와 g++ 모두 -x c 를 주면 C++이 아니라 C로 컴파일해요.
+    let language: &[&str] = match (is_source(unit), is_c(unit)) {
+        (_, true) => &["-x", "c", "-std=gnu17"],
+        (true, _) => &["-std=c++20"],
+        _ => &[],
+    };
+    let mut args: Vec<OsString> = language.iter().chain(&["-g", "-O0", "-Wall", "-Wextra"]).map(Into::into).collect();
+    for dir in include_dirs {
+        args.push("-I".into());
+        args.push(dir.into());
+    }
+    args.push("-idirafter".into());
+    args.push(support.into());
+    args
+}
+
 pub fn build(root: &Path, active: &Path, tc: &Toolchain) -> Result<BuildResult, String> {
     let plan = plan(root, active)?;
     let out_dir = root.join(".build");
@@ -187,8 +215,8 @@ pub fn build(root: &Path, active: &Path, tc: &Toolchain) -> Result<BuildResult, 
     let support = out_dir.join("support");
     let io = |e: std::io::Error| format!("빌드 폴더를 준비하지 못했어요 ({e})");
     fs::create_dir_all(&obj_dir).map_err(io)?;
-    fs::create_dir_all(support.join("bits")).map_err(io)?;
-    fs::write(support.join("bits").join("stdc++.h"), BITS_STDCPP).map_err(io)?;
+    fs::write(out_dir.join(".gitignore"), "*\n").map_err(io)?; // 빌드 결과가 Git에 올라가지 않게 해요.
+    write_support(&support)?;
 
     let mut units = plan.sources.clone();
     if cfg!(windows) {
@@ -206,23 +234,11 @@ pub fn build(root: &Path, active: &Path, tc: &Toolchain) -> Result<BuildResult, 
             s.spawn(|| loop {
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 let Some(unit) = units.get(i) else { break };
-                // clang++와 g++ 모두 -x c 를 주면 C++이 아니라 C로 컴파일해요.
-                let language: &[&str] = if is_c(unit) { &["-x", "c", "-std=gnu17"] } else { &["-std=c++20"] };
-                let mut args: Vec<OsString> = language.iter().map(Into::into).collect();
-                args.extend(
-                    ["-g", "-O0", "-Wall", "-Wextra", "-fdiagnostics-color=never", "-c"]
-                        .iter()
-                        .map(OsString::from),
-                );
+                let mut args = compile_flags(unit, &plan.include_dirs, &support);
+                args.extend(["-fdiagnostics-color=never", "-c"].map(OsString::from));
                 args.push(unit.into());
                 args.push("-o".into());
                 args.push((&objects[i]).into());
-                for dir in &plan.include_dirs {
-                    args.push("-I".into());
-                    args.push(dir.into());
-                }
-                args.push("-idirafter".into());
-                args.push((&support).into());
                 let (ok, text) = compile(tc, &args, root);
                 results.lock().unwrap().push((i, ok, text));
             });
@@ -361,6 +377,13 @@ fn link_error(output: &str, main: &Path) -> Option<Diagnostic> {
         message: line.trim().into(),
         hint,
     })
+}
+
+/// clangd가 보낸 오류 문구에도 같은 해결 방법을 붙여요. clangd는 첫 글자를 대문자로 써요.
+pub fn explain(message: &str) -> Option<String> {
+    let mut chars = message.chars();
+    let first = chars.next()?.to_lowercase();
+    hint(&first.chain(chars).collect::<String>())
 }
 
 fn hint(message: &str) -> Option<String> {

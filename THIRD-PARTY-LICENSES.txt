@@ -2,6 +2,10 @@ ComfyC에 들어 있는 오픈소스 (화면 부분)
 
 Visual Studio Code - Open Source: Copyright (c) Microsoft Corporation, MIT License
 
+vscode-languageclient 9.0.1 (MIT, Copyright (c) Microsoft Corporation)
+vscode-languageserver-protocol 3.17.5 (MIT, Copyright (c) Microsoft Corporation)
+vscode-languageserver-types 3.17.5 (MIT, Copyright (c) Microsoft Corporation)
+vscode-jsonrpc 8.2.0 (MIT, Copyright (c) Microsoft Corporation)
 @codingame/monaco-vscode-accessibility-service-override 41.0.0 (MIT)
 @codingame/monaco-vscode-api 41.0.0 (MIT)
 @codingame/monaco-vscode-base-service-override 41.0.0 (MIT)
