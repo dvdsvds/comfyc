@@ -8,13 +8,29 @@ import { pathToFileURL } from "node:url";
 
 const out = resolve("e2e/out");
 mkdirSync(out, { recursive: true });
-const nsis = resolve("target/release/bundle/nsis");
+const nsis = resolve(process.env.SETUP_DIR ?? "target/release/bundle/nsis");
 const setup = join(nsis, readdirSync(nsis).find((f) => f.endsWith("-setup.exe")));
 const app = join(process.env.LOCALAPPDATA, "ComfyC", "comfyc.exe");
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const pids = () =>
   execFileSync("tasklist", ["/FI", "IMAGENAME eq comfyc.exe", "/FO", "CSV", "/NH"], { encoding: "utf8" })
     .split("\n").filter((l) => l.startsWith('"comfyc')).map((l) => l.split('","')[1]);
+
+// 화면을 로그에도 남겨요. 결과 파일을 내려받지 않아도 볼 수 있어요.
+const toLog = (name, jpeg) => {
+  const text = jpeg.toString("base64");
+  for (let i = 0; i < text.length; i += 4000) console.log(`SHOT ${name} ${text.slice(i, i + 4000)}`);
+};
+const powershell = (script) => {
+  try { return execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).trim(); } catch (e) { return String(e); }
+};
+function diagnose() {
+  console.log(powershell("Get-CimInstance Win32_Process | ? Name -match 'comfyc|webview2' | % { \"$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)\" }").slice(0, 6000));
+  console.log(powershell("Get-NetTCPConnection -State Listen | ? LocalPort -in 9222 | Out-String"));
+  const file = join(out, "desktop.jpg");
+  powershell(`Add-Type -A System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${file}',[Drawing.Imaging.ImageFormat]::Jpeg)`);
+  if (existsSync(file)) toLog("desktop", readFileSync(file));
+}
 
 // 지금 버전보다 높은 가짜 릴리스예요. 내용은 방금 만든 설치 파일이에요.
 const release = join(out, "release.json");
@@ -27,16 +43,24 @@ writeFileSync(release, JSON.stringify({
   }],
 }));
 
+// 예전 이름(CppIDE)으로 쓰던 폴더를 새 폴더로 옮기는지 확인할 표시예요.
+const oldData = join(process.env.LOCALAPPDATA, "io.cppide.app");
+mkdirSync(oldData, { recursive: true });
+writeFileSync(join(oldData, "marker"), "");
+
 console.log("설치:", setup);
 execFileSync(setup, ["/S"]);
 if (!existsSync(app)) throw new Error(`설치되지 않았어요: ${app}`);
 
+// 관리자 권한으로 켜면(GitHub Actions) WebView2가 환경 변수를 무시해서 레지스트리로 넘겨요. 내 PC에는 남기지 않아요.
+if (process.env.CI) {
+  execFileSync("reg", ["add", "HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments", "/v", "comfyc.exe", "/d", "--remote-debugging-port=9222", "/f"]);
+}
 spawn(app, {
   detached: true,
   stdio: "ignore",
   env: {
     ...process.env,
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222",
     COMFYC_RELEASE_URL: pathToFileURL(release).href,
   },
 }).unref();
@@ -44,13 +68,20 @@ spawn(app, {
 let browser;
 for (let i = 0; !browser; i++) {
   await wait(1000);
-  browser = await chromium.connectOverCDP("http://127.0.0.1:9222").catch((e) => { if (i > 60) throw e; });
+  browser = await chromium.connectOverCDP("http://127.0.0.1:9222").catch((e) => { if (i > 40) { diagnose(); throw e; } });
 }
-const page = browser.contexts()[0].pages()[0];
+let page;
+for (let i = 0; !(page = browser.contexts()[0].pages()[0]); i++) {
+  if (i > 30) { diagnose(); throw new Error("화면이 만들어지지 않았어요"); }
+  await wait(1000);
+}
 page.setDefaultTimeout(60_000);
 page.on("console", (m) => m.type() === "error" && console.log("[화면]", m.text().slice(0, 300)));
 let n = 0;
-const shot = (name) => page.screenshot({ path: join(out, `${++n}-${name}.png`) });
+const shot = async (name) => {
+  const jpeg = await page.screenshot({ path: join(out, `${++n}-${name}.jpg`), type: "jpeg", quality: 50 });
+  toLog(n, jpeg);
+};
 const step = async (name, work) => {
   console.log("•", name);
   try { await work(); } catch (e) { await shot("실패").catch(() => {}); throw e; }
@@ -58,9 +89,10 @@ const step = async (name, work) => {
 };
 
 await step("화면이 뜨고 예제가 열려요", () => page.locator(".view-line", { hasText: "getline" }).waitFor());
-await step("예전 폴더의 컴파일러를 이어서 써요", async () => {
-  if (!existsSync(join(process.env.LOCALAPPDATA, "io.comfyc.app", "toolchain"))) throw new Error("옮겨지지 않았어요");
+await step("예전 폴더를 이어서 써요", async () => {
+  if (!existsSync(join(process.env.LOCALAPPDATA, "io.comfyc.app", "marker"))) throw new Error("옮겨지지 않았어요");
 });
+await step("컴파일러를 내려받아요", () => page.getByText("준비가 끝났어요").first().waitFor({ timeout: 600_000 }));
 await step("업데이트를 알려줘요", () => page.getByText("새 버전 99.0.0").first().waitFor());
 await step("중단점에서 멈춰요", async () => {
   await page.locator(".view-line", { hasText: "안녕하세요" }).click();
@@ -94,7 +126,11 @@ await step("닫기 버튼에 색이 나와요", async () => {
 
 console.log("• 업데이트하면 다시 켜져요");
 const before = pids();
-await page.locator(".notifications-toasts, .notifications-center").getByText("업데이트", { exact: true }).last().click();
+await page.keyboard.press("F1");
+await page.keyboard.type("ComfyC: 업데이트 확인");
+await wait(1500);
+await page.keyboard.press("Enter");
+await page.locator(".notifications-toasts").getByText("업데이트", { exact: true }).last().click();
 for (let i = 0; ; i++) {
   await wait(1000);
   const now = pids();

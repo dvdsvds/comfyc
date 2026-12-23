@@ -151,6 +151,7 @@ await initialize(
       "extensions.ignoreRecommendations": true,
       "terminal.integrated.profiles.windows": { PowerShell: { path: "powershell.exe", icon: "terminal-powershell" } },
       "terminal.integrated.defaultProfile.windows": "PowerShell",
+      "debug.openDebug": "openOnSessionStart", // 멈추기 전에 열려 있어야 변수(Locals)가 저절로 펼쳐져요.
       "terminal.integrated.commandsToSkipShell": ["comfyc.start", "comfyc.run", "comfyc.stop"], // 터미널을 쓰는 중에도 F5가 돼요.
       "terminal.integrated.fontFamily": 'Consolas, "D2Coding", "Noto Sans Mono CJK KR", monospace',
     },

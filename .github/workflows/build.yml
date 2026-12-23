@@ -26,13 +26,30 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: tools, path: tools, include-hidden-files: true }
 
-  windows:
+  test: # 컴파일러를 실제로 내려받아서 빌드, 터미널, 디버거를 테스트해요.
     needs: tools
     runs-on: windows-latest
-    timeout-minutes: 60
-    env:
-      # 예전 이름의 폴더에 받아 두고, 앱이 켜질 때 새 폴더로 옮기는지도 같이 확인해요.
-      OLD_DATA: io.cppide.app
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: tools, path: tools }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: test-${{ hashFiles('Cargo.lock') }}
+      - shell: bash
+        run: |
+          export COMFYC_TEST_DATA="$(cygpath -w "$RUNNER_TEMP/data")" COMFYC_TOOLS="$(cygpath -w "$PWD/tools")"
+          cargo test -p ide-core --test flow -- --ignored downloads
+          cargo test -p ide-core --no-fail-fast -- --include-ignored --skip downloads
+
+  app: # 설치 파일을 만들고, 설치해서 실제로 눌러봐요.
+    needs: tools
+    runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -44,29 +61,19 @@ jobs:
           path: |
             ~/.cargo/registry
             target
-          key: cargo-${{ hashFiles('Cargo.lock') }}
+            !target/release/bundle
+          key: app-${{ hashFiles('Cargo.lock') }}
       - run: npm ci
-      - name: 컴파일러 내려받기, 빌드, 터미널, 디버거 테스트
-        shell: bash
-        run: |
-          export COMFYC_TEST_DATA="$LOCALAPPDATA\\$OLD_DATA" COMFYC_TOOLS="$(cygpath -w "$PWD/tools")"
-          cargo test -p ide-core --test flow -- --ignored downloads
-          cargo test -p ide-core --no-fail-fast -- --include-ignored --skip downloads
-      - name: 설치 파일 만들기
-        if: ${{ !cancelled() }}
-        run: npm run tauri build
-      - name: 설치해서 실제로 눌러보기
-        if: ${{ !cancelled() }}
-        run: node e2e/windows.mjs
+      - run: npm run tauri build
+      - uses: actions/upload-artifact@v4
+        with: { name: setup, path: target/release/bundle/nsis/*-setup.exe }
+      - run: node e2e/windows.mjs
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: screenshots, path: e2e/out }
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with: { name: setup, path: target/release/bundle/nsis/*-setup.exe }
 
   release:
-    needs: windows
+    needs: [test, app]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
