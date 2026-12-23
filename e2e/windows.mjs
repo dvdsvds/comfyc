@@ -70,7 +70,11 @@ for (let i = 0; !browser; i++) {
   await wait(1000);
   browser = await chromium.connectOverCDP("http://127.0.0.1:9222").catch((e) => { if (i > 40) { diagnose(); throw e; } });
 }
-const page = browser.contexts()[0].pages()[0];
+let page;
+for (let i = 0; !(page = browser.contexts()[0].pages()[0]); i++) {
+  if (i > 30) { diagnose(); throw new Error("화면이 만들어지지 않았어요"); }
+  await wait(1000);
+}
 page.setDefaultTimeout(60_000);
 page.on("console", (m) => m.type() === "error" && console.log("[화면]", m.text().slice(0, 300)));
 let n = 0;
