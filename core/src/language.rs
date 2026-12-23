@@ -46,7 +46,7 @@ pub fn commands(data_dir: &Path, root: &Path, active: &Path, tc: &Toolchain) -> 
     let support = data_dir.join("support");
     build::write_support(&support)?;
     if let Some(project) = build::stoke_project(root, active) {
-        if let Some(mut list) = from_database(&project.join("compile_commands.json"), active) {
+        if let Some(mut list) = newest_database(&project).and_then(|path| from_database(&path, active)) {
             list.iter_mut().for_each(|c| use_our_compiler(c, tc, &support));
             return Ok(list);
         }
@@ -73,6 +73,18 @@ pub fn commands(data_dir: &Path, root: &Path, active: &Path, tc: &Toolchain) -> 
             Command { file, cwd: root.into(), args }
         })
         .collect())
+}
+
+/// stoke는 빌드가 성공해야 compile_commands.json을 프로젝트 폴더로 복사해요.
+/// 오류가 있어도 자동완성은 되도록 빌드 폴더에 있는 원본까지 보고 가장 새것을 골라요.
+fn newest_database(project: &Path) -> Option<PathBuf> {
+    let builds = project.join(".stoke").join("build");
+    [project.to_path_buf(), builds.join("debug"), builds.join("release")]
+        .into_iter()
+        .map(|dir| dir.join("compile_commands.json"))
+        .filter_map(|path| Some((std::fs::metadata(&path).ok()?.modified().ok()?, path)))
+        .max_by_key(|(time, _)| *time)
+        .map(|(_, path)| path)
 }
 
 /// gcc 등 다른 컴파일러로 빌드한 프로젝트는 clangd가 그 컴파일러의 기본 헤더를 몰라요.

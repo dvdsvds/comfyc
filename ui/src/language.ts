@@ -134,9 +134,12 @@ export async function startLanguage(root: string, onDiagnostics: (uri: vscode.Ur
     if (!document || !isCode(document)) return;
     const stamps: string[] = [];
     for (let dir = vscode.Uri.joinPath(document.uri, ".."); ; dir = vscode.Uri.joinPath(dir, "..")) {
-      const file = vscode.Uri.joinPath(dir, "compile_commands.json");
-      const mtime = await vscode.workspace.fs.stat(file).then((s) => s.mtime, () => 0);
-      if (mtime) stamps.push(`${file}:${mtime}`);
+      // 빌드가 실패하면 빌드 폴더에만 있어요.
+      for (const place of ["", ".stoke/build/debug", ".stoke/build/release"]) {
+        const file = vscode.Uri.joinPath(dir, place, "compile_commands.json");
+        const mtime = await vscode.workspace.fs.stat(file).then((s) => s.mtime, () => 0);
+        if (mtime) stamps.push(`${file}:${mtime}`);
+      }
       if (toNative(dir).length <= root.length) break;
     }
     const now = stamps.join("|");

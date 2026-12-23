@@ -100,7 +100,10 @@ fn projects_built_with_another_compiler_are_understood() {
     ]);
     let gcc = root.join("gcc").join("bin").join("g++");
     let entry = |f: &str| serde_json::json!({ "directory": root, "file": root.join(f), "arguments": [gcc, "-Ideps", "-c", root.join(f)] });
-    std::fs::write(root.join("compile_commands.json"), serde_json::json!([entry("main.cpp"), entry("util.c")]).to_string()).unwrap();
+    // 빌드가 실패하면 stoke가 프로젝트 폴더로 복사하지 않아서 빌드 폴더에만 있어요.
+    let build = root.join(".stoke").join("build").join("debug");
+    std::fs::create_dir_all(&build).unwrap();
+    std::fs::write(build.join("compile_commands.json"), serde_json::json!([entry("main.cpp"), entry("util.c")]).to_string()).unwrap();
     let data = tempfile::tempdir().unwrap();
     let list = ide_core::language::commands(data.path(), &root, &root.join("main.cpp"), &tc()).unwrap();
     let args = |i: usize| list[i].args.join(" ");
@@ -108,6 +111,37 @@ fn projects_built_with_another_compiler_are_understood() {
     assert!(args(0).contains("-Ideps"));
     assert!(list[0].args.contains(&root.join("gcc").join("include").display().to_string()), "{}", args(0));
     assert!(!args(0).contains("-x c") && args(1).contains("-x c "), "{}", args(1));
+}
+
+/// 실제 Windows gcc로 만든 프로젝트에 잘못된 오류가 안 나오는지 봐요.
+#[test]
+#[ignore = "clangd가 필요해요"]
+fn real_gcc_project_has_no_false_errors() {
+    use ide_core::language;
+    let Some(gcc) = [r"C:\msys64\ucrt64\bin\g++.exe", r"C:\mingw64\bin\g++.exe", "/usr/bin/g++"].iter().map(PathBuf::from).find(|p| p.exists()) else {
+        return println!("gcc가 없어서 건너뛰어요");
+    };
+    let source = "#include <iostream>\n#include <string>\n#include <vector>\n#include <thread>\n#include <filesystem>\n#include <cmath>\n#ifdef _WIN32\n#include <windows.h>\n#endif\nint main() {\n  std::vector<std::string> v{\"a\"};\n  std::cout << v[0] << std::sqrt(2.0);\n}\n";
+    let (_d, root) = project(&[("CMakeLists.txt", "project(demo)\n"), ("src/main.cpp", source)]);
+    let main = root.join("src").join("main.cpp");
+    let entry = serde_json::json!([{ "directory": root, "file": main, "arguments": [gcc, "-g", "-std=gnu++20", "-o", "main.obj", "-c", main] }]);
+    std::fs::write(root.join("compile_commands.json"), entry.to_string()).unwrap();
+
+    let list = language::commands(&data(), &root, &main, &tc()).unwrap();
+    println!("{:?}", list[0].args);
+    let ours = tempfile::tempdir().unwrap();
+    let entry = serde_json::json!([{ "directory": list[0].cwd, "file": list[0].file, "arguments": list[0].args }]);
+    std::fs::write(ours.path().join("compile_commands.json"), entry.to_string()).unwrap();
+    let (clangd, _) = language::server(&data(), &tc()).unwrap();
+    let out = std::process::Command::new(clangd)
+        .arg(format!("--check={}", main.display()))
+        .arg(format!("--compile-commands-dir={}", ours.path().display()))
+        .arg(format!("--query-driver={}", tc().cxx.to_string_lossy().replace('\\', "/")))
+        .args(["--log=error", "--check-lines=1-1"])
+        .output()
+        .unwrap();
+    let log = String::from_utf8_lossy(&out.stderr);
+    assert!(!log.contains("not_found") && !log.contains("[undeclared") && !log.contains("[no_member"), "{log}");
 }
 
 #[test]
