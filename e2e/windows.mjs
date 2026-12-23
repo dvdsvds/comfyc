@@ -52,12 +52,15 @@ console.log("설치:", setup);
 execFileSync(setup, ["/S"]);
 if (!existsSync(app)) throw new Error(`설치되지 않았어요: ${app}`);
 
+// 관리자 권한으로 켜면(GitHub Actions) WebView2가 환경 변수를 무시해서 레지스트리로 넘겨요. 내 PC에는 남기지 않아요.
+if (process.env.CI) {
+  execFileSync("reg", ["add", "HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments", "/v", "comfyc.exe", "/d", "--remote-debugging-port=9222", "/f"]);
+}
 spawn(app, {
   detached: true,
   stdio: "ignore",
   env: {
     ...process.env,
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222",
     COMFYC_RELEASE_URL: pathToFileURL(release).href,
   },
 }).unref();
