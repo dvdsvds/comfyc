@@ -129,7 +129,7 @@ await step("자동완성이 나와요", async () => {
 await step("쓰는 동안 오류를 알려줘요", async () => {
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+Shift+M");
-  await page.locator(".markers-panel").getByText("→").first().waitFor();
+  await page.locator(".markers-panel").getByText("No member named").first().waitFor();
 });
 await step("저장소를 만들고 커밋해요", async () => {
   await page.keyboard.press("Control+Shift+G");

@@ -400,6 +400,8 @@ fn hint(message: &str) -> Option<String> {
         format!("{name} 을(를) 찾을 수 없어요. 철자, 변수 선언, #include 를 확인해 주세요. C++의 cout, string 등은 using namespace std; 도 필요해요.")
     } else if has("file not found") || has("No such file") {
         "이 이름의 헤더 파일이 없어요. 파일 이름과 위치를 확인해 주세요.".into()
+    } else if has("no member named") || has("has no member") {
+        format!("{name} 이라는 멤버가 없어요. 철자를 확인하고, 바로 윗줄이 . 이나 -> 로 끝나 있지 않은지 봐 주세요.")
     } else if has("no matching function") {
         "이 매개변수로 호출할 수 있는 함수가 없어요. 매개변수의 개수와 자료형을 확인해 주세요.".into()
     } else if has("redefinition of") {
@@ -431,6 +433,13 @@ mod tests {
         assert!(!has_main("/* int main() {} */ const char* s = \"int main() {}\";"));
         assert!(!has_main("int main();"));
         assert!(!has_main("int domain() { return 1; }"));
+    }
+
+    #[test]
+    fn explains_live_errors() {
+        assert!(explain("No member named 'cout' in 'std::string'").unwrap().starts_with("cout 이라는"));
+        assert!(explain("Expected ';' after expression (fix available)").unwrap().contains("세미콜론"));
+        assert!(explain("").is_none());
     }
 
     #[test]
