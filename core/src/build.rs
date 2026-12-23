@@ -313,7 +313,8 @@ pub fn build_with_stoke(project: &Path, env: &[(String, OsString)]) -> Result<Bu
     let output = (String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr)).replace("\r\n", "\n");
     let ok = out.status.success();
     let mut diagnostics = parse_diagnostics(&output, project);
-    if !ok && diagnostics.is_empty() && output.contains("undefined") {
+    let failed_to_link = output.contains("undefined") || output.contains("cannot open output file");
+    if !ok && failed_to_link && !diagnostics.iter().any(|d| d.severity == "error") {
         diagnostics.extend(link_error(&output, &project.join("CMakeLists.txt")));
     }
     Ok(BuildResult { ok, launch: stoke_run(project), sources: vec![], diagnostics, output })
@@ -358,6 +359,19 @@ pub fn parse_diagnostics(output: &str, root: &Path) -> Vec<Diagnostic> {
 fn link_error(output: &str, main: &Path) -> Option<Diagnostic> {
     static UNDEFINED: OnceLock<Regex> = OnceLock::new();
     let undefined = regex(&UNDEFINED, r"undefined (?:symbol: |reference to [`'])([^\n']+)");
+    static LOCKED: OnceLock<Regex> = OnceLock::new();
+    let locked = regex(&LOCKED, r"(?mi)^.*cannot open output file (.+?): permission denied.*$");
+    if let Some(c) = locked.captures(output) {
+        let name = c[1].rsplit(['/', '\\']).next().unwrap_or_default();
+        return Some(Diagnostic {
+            file: main.into(),
+            line: 1,
+            column: 1,
+            severity: "error".into(),
+            message: c[0].trim().into(),
+            hint: Some(format!("{name} 이(가) 아직 실행 중이라 새로 만들지 못했어요. 그 프로그램을 끄고 다시 빌드해 주세요.")),
+        });
+    }
     let line = output
         .lines()
         .find(|l| l.contains("undefined") || l.contains("multiple definition") || l.contains("duplicate symbol"))
@@ -399,7 +413,7 @@ fn hint(message: &str) -> Option<String> {
     } else if has("undeclared identifier") || has("was not declared") {
         format!("{name} 을(를) 찾을 수 없어요. 철자, 변수 선언, #include 를 확인해 주세요. C++의 cout, string 등은 using namespace std; 도 필요해요.")
     } else if has("file not found") || has("No such file") {
-        "이 이름의 헤더 파일이 없어요. 파일 이름과 위치를 확인해 주세요.".into()
+        "이 이름의 헤더 파일이 없어요. 파일 이름과 위치를 확인해 주세요. stoke add로 넣은 라이브러리라면 F5로 한 번 빌드해 주세요.".into()
     } else if has("no member named") || has("has no member") {
         format!("{name} 이라는 멤버가 없어요. 철자를 확인하고, 바로 윗줄이 . 이나 -> 로 끝나 있지 않은지 봐 주세요.")
     } else if has("no matching function") {
@@ -433,6 +447,13 @@ mod tests {
         assert!(!has_main("/* int main() {} */ const char* s = \"int main() {}\";"));
         assert!(!has_main("int main();"));
         assert!(!has_main("int domain() { return 1; }"));
+    }
+
+    #[test]
+    fn explains_locked_program() {
+        let output = "[100%] Linking CXX executable gui-test.exe\nC:/msys64/ucrt64/bin/ld.exe: cannot open output file gui-test.exe: Permission denied\ncollect2.exe: error: ld returned 1 exit status\n";
+        let d = link_error(output, Path::new("CMakeLists.txt")).unwrap();
+        assert!(d.hint.unwrap().starts_with("gui-test.exe 이(가) 아직 실행 중"));
     }
 
     #[test]

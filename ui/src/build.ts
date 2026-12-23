@@ -121,6 +121,8 @@ export function activate(root: string) {
       if (!result.ok) {
         const first = result.diagnostics.find((d) => d.severity === "error");
         if (!first) return log.show(true);
+        // 프로그램이 켜져 있어서 실패한 것은 고칠 코드가 없으니 알림만 보여줘요.
+        if (/cannot open output file/i.test(first.message) && first.hint) return void vscode.window.showErrorMessage(first.hint);
         const at = new vscode.Position(first.line - 1, Math.max(0, first.column - 1));
         await vscode.window.showTextDocument(vscode.Uri.parse(toUri(first.file).toString()), { selection: new vscode.Range(at, at) });
         await vscode.commands.executeCommand("workbench.actions.view.problems", { preserveFocus: true });

@@ -106,7 +106,9 @@ export async function startLanguage(root: string, onDiagnostics: (uri: vscode.Ur
     middleware: {
       didOpen: async (document, next) => { await quietRefresh(document); await next(document); },
       didSave: async (document, next) => { await next(document); await quietRefresh(document); },
-      handleDiagnostics: async (uri, diagnostics, next) => {
+      handleDiagnostics: async (uri, all, next) => {
+        // 헤더 하나가 여러 헤더를 묶어 주는 라이브러리에서는 "안 쓰는 헤더" 경고가 자주 틀려요.
+        const diagnostics = all.filter((d) => (typeof d.code === "object" ? d.code.value : d.code) !== "unused-includes");
         const key = uri.toString();
         const turn = (newest.get(key) ?? 0) + 1;
         newest.set(key, turn);
@@ -124,5 +126,23 @@ export async function startLanguage(root: string, onDiagnostics: (uri: vscode.Ur
   };
   const client = new Clangd("clangd", "C/C++ 분석", options);
   await client.start();
+
+  // 터미널에서 stoke build를 해도 바뀐 컴파일 방법을 바로 다시 읽어요.
+  let seen = "";
+  setInterval(async () => {
+    const document = vscode.window.activeTextEditor?.document;
+    if (!document || !isCode(document)) return;
+    const stamps: string[] = [];
+    for (let dir = vscode.Uri.joinPath(document.uri, ".."); ; dir = vscode.Uri.joinPath(dir, "..")) {
+      const file = vscode.Uri.joinPath(dir, "compile_commands.json");
+      const mtime = await vscode.workspace.fs.stat(file).then((s) => s.mtime, () => 0);
+      if (mtime) stamps.push(`${file}:${mtime}`);
+      if (toNative(dir).length <= root.length) break;
+    }
+    const now = stamps.join("|");
+    if (now === seen) return;
+    seen = now;
+    await quietRefresh(document);
+  }, 3000);
   return { live, refresh: quietRefresh };
 }

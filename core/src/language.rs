@@ -43,13 +43,14 @@ fn is_header(path: &Path) -> bool {
 
 /// active를 분석하는 데 필요한 파일들의 컴파일 방법이에요. F5로 빌드할 때와 같은 옵션을 써요.
 pub fn commands(data_dir: &Path, root: &Path, active: &Path, tc: &Toolchain) -> Result<Vec<Command>, String> {
+    let support = data_dir.join("support");
+    build::write_support(&support)?;
     if let Some(project) = build::stoke_project(root, active) {
-        if let Some(list) = from_database(&project.join("compile_commands.json"), active) {
+        if let Some(mut list) = from_database(&project.join("compile_commands.json"), active) {
+            list.iter_mut().for_each(|c| use_our_compiler(c, tc, &support));
             return Ok(list);
         }
     }
-    let support = data_dir.join("support");
-    build::write_support(&support)?;
     let project = Project::scan(root)?;
     let plan = build::plan_in(&project, root, active).unwrap_or_else(|_| project.plan(root, active));
     let mut units = plan.sources;
@@ -72,6 +73,25 @@ pub fn commands(data_dir: &Path, root: &Path, active: &Path, tc: &Toolchain) -> 
             Command { file, cwd: root.into(), args }
         })
         .collect())
+}
+
+/// gcc 등 다른 컴파일러로 빌드한 프로젝트는 clangd가 그 컴파일러의 기본 헤더를 몰라요.
+/// 폴더를 열기만 했는데 그 안의 프로그램이 실행되면 위험해서, 물어보는 대신 우리 컴파일러의 헤더로 분석해요.
+fn use_our_compiler(command: &mut Command, tc: &Toolchain, support: &Path) {
+    let Some(first) = command.args.first() else { return };
+    let theirs: PathBuf = Path::new(first).components().collect();
+    let Some(bin) = theirs.parent().filter(|bin| Some(*bin) != tc.cxx.parent()) else { return };
+    let mut start = vec![tc.cxx.to_string_lossy().into_owned()];
+    start.extend(tc.prefix_args.iter().cloned());
+    if build::is_c(&command.file) {
+        start.extend(["-x".into(), "c".into()]);
+    }
+    // 그 컴파일러 폴더에 따로 설치한 라이브러리(MSYS2 등)는 마지막에 찾아봐요.
+    let installed = bin.parent().map(|d| d.join("include")).filter(|d| d.is_dir() && d != Path::new("/usr/include"));
+    for dir in installed.iter().map(PathBuf::as_path).chain([support]) {
+        start.extend(["-idirafter".into(), dir.to_string_lossy().into_owned()]);
+    }
+    command.args.splice(0..1, start);
 }
 
 /// CMake가 만든 compile_commands.json을 읽어요. 헤더는 목록에 없어서 소스 하나의 옵션을 빌려 써요.

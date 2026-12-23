@@ -91,6 +91,26 @@ fn git_sees_sources_but_not_build_results() {
 }
 
 #[test]
+fn projects_built_with_another_compiler_are_understood() {
+    let (_d, root) = project(&[
+        ("CMakeLists.txt", "project(demo)\n"),
+        ("main.cpp", ""),
+        ("util.c", ""),
+        ("gcc/include/gtk.h", ""),
+    ]);
+    let gcc = root.join("gcc").join("bin").join("g++");
+    let entry = |f: &str| serde_json::json!({ "directory": root, "file": root.join(f), "arguments": [gcc, "-Ideps", "-c", root.join(f)] });
+    std::fs::write(root.join("compile_commands.json"), serde_json::json!([entry("main.cpp"), entry("util.c")]).to_string()).unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let list = ide_core::language::commands(data.path(), &root, &root.join("main.cpp"), &tc()).unwrap();
+    let args = |i: usize| list[i].args.join(" ");
+    assert!(args(0).starts_with(&*tc().cxx.to_string_lossy()), "{}", args(0));
+    assert!(args(0).contains("-Ideps"));
+    assert!(list[0].args.contains(&root.join("gcc").join("include").display().to_string()), "{}", args(0));
+    assert!(!args(0).contains("-x c") && args(1).contains("-x c "), "{}", args(1));
+}
+
+#[test]
 fn c_files_are_built_as_c() {
     // class와 new는 C++에서만 예약어라서, C로 컴파일해야만 통과해요.
     let (_d, root) = project(&[
