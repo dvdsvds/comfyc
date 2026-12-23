@@ -1,9 +1,10 @@
 /** 소스 제어 화면이에요. 앱에 들어 있는 git을 실행해서 보여줘요. */
 import { invoke } from "@tauri-apps/api/core";
 import * as vscode from "vscode";
-import { toNative, toUri } from "./native";
+import { toNative } from "./native";
 
-const uriOf = (path: string) => vscode.Uri.parse(toUri(path).toString());
+// 글자로 바꿨다가 다시 읽으면 C: 가 c: 로 바뀌어서 열린 폴더와 다른 곳으로 봐요. 그래서 바로 만들어요.
+const uriOf = (path: string) => vscode.Uri.file(path);
 const folderOf = (path: string) => path.replace(/[\\/][^\\/]*$/, "");
 const git = (cwd: string, args: string[], input?: string) => invoke<string>("git", { cwd, args, input: input ?? null });
 

@@ -155,6 +155,8 @@ await step("바뀐 내용을 비교해요", async () => {
   await page.keyboard.press("Control+S");
   await page.locator(".scm-view .resource", { hasText: "main.cpp" }).first().click();
   await page.locator(".monaco-diff-editor").first().waitFor();
+  const row = await page.locator(".scm-view .resource", { hasText: "main.cpp" }).first().innerText();
+  if (/[a-z]:\\/i.test(row)) throw new Error(`전체 경로가 보여요: ${row}`);
   await wait(1000);
 });
 await step("닫기 버튼에 색이 나와요", async () => {
