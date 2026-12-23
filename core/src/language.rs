@@ -30,6 +30,7 @@ pub fn server(data_dir: &Path, tc: &Toolchain) -> Result<(PathBuf, Vec<OsString>
         format!("--query-driver={driver}").into(),
         [OsString::from("--compile-commands-dir="), empty.into()].into_iter().collect(),
         "--background-index".into(),
+        "--completion-style=bundled".into(), // 이름이 같은 함수들은 한 줄로 묶어요.
         "--function-arg-placeholders=0".into(),
         "--log=error".into(),
     ];
