@@ -14,6 +14,7 @@
 | 디버그 | 줄 번호 왼쪽을 클릭해 중단점을 설정한 후 `F5`. `F10` 한 단계씩 실행, `F11` 함수 안으로 이동 |
 | 코드 자동 완성, 실시간 오류 표시 | 입력 중 자동 표시. `F12` 정의로 이동 |
 | 코드 서식 | `Shift+Alt+F` |
+| 설정 | `Ctrl+,`. C/C++ 표준, 경고, 최적화, 컴파일 옵션, 편집기, 색 테마 |
 | 소스 제어 | `Ctrl+Shift+G`. Git 커밋, 푸시, 비교, 브랜치 전환 |
 | 통합 터미널 | `stoke init`, `stoke add` 등 stoke 명령 지원 |
 
@@ -35,6 +36,8 @@
 | `app/` | Tauri 앱 (화면과 core 연결) |
 | `app/src/fs.rs` | 화면이 쓰는 파일 읽기/쓰기, 감시, 검색 |
 | `ui/src/workbench.ts` | VS Code 화면 띄우기, 기본 설정, 폴더 열기, 창 버튼 |
+| `ui/src/settings.ts` | 설정 화면 |
+| `ui/src/look/` | 색 테마(`theme.ts`), 파일 아이콘(`icons.ts`), 코드 색상 규칙과 코드 조각(`languages.ts`) |
 | `core/src/debug.rs` | 디버거(lldb-dap) 실행과 메시지 전달 |
 | `ui/src/debug.ts` | VS Code 디버그 화면을 디버거에 연결 |
 | `core/src/language.rs`, `ui/src/language.ts` | 코드 자동 완성, 실시간 오류(clangd), 코드 서식 |

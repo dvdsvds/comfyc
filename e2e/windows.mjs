@@ -162,6 +162,16 @@ await step("바뀐 내용을 비교해요", async () => {
   if (/[a-z]:\\/i.test(row)) throw new Error(`전체 경로가 보여요: ${row}`);
   await wait(1000);
 });
+await step("설정을 바꾸면 저장되고 바로 적용돼요", async () => {
+  if (await page.locator(".activitybar [aria-label*='확장'], .activitybar [aria-label*='Extensions']").count()) throw new Error("확장 아이콘이 보여요");
+  await page.keyboard.press("Control+Comma");
+  const row = (title) => page.locator(".comfyc-settings .row", { has: page.getByText(title, { exact: true }) });
+  await row("C++ 표준").locator("select").selectOption({ label: "C++17" });
+  await row("C++ 표준").getByText("기본값", { exact: true }).waitFor();
+  await row("색 테마").locator("select").selectOption({ label: "ComfyC Light" });
+  await page.locator(".monaco-workbench.vs").waitFor();
+  await wait(1000);
+});
 await step("닫기 버튼에 색이 나와요", async () => {
   await page.locator("#win-close").hover();
   await wait(300);

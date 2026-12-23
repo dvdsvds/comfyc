@@ -12,6 +12,7 @@ import {
   type MessageTransports,
 } from "vscode-languageclient/browser.js";
 import { toNative } from "./native";
+import { buildOptions } from "./settings";
 
 type ServerEvent = { kind: "message" | "closed"; text: string };
 interface Command { file: string; cwd: string; args: string[] }
@@ -68,7 +69,7 @@ export async function startLanguage(root: string, onDiagnostics: (uri: vscode.Ur
 
   async function refresh(document = vscode.window.activeTextEditor?.document) {
     if (!document || !isCode(document)) return;
-    const commands = await invoke<Command[]>("language_commands", { root, active: toNative(document.uri) });
+    const commands = await invoke<Command[]>("language_commands", { root, active: toNative(document.uri), options: buildOptions() });
     const changes: Record<string, { workingDirectory: string; compilationCommand: string[] }> = {};
     for (const { file, cwd, args } of commands) {
       const text = JSON.stringify([cwd, args]);
@@ -94,6 +95,20 @@ export async function startLanguage(root: string, onDiagnostics: (uri: vscode.Ur
     }
   }
 
+  // 실시간 오류 표시를 껐다 켜도 바로 바뀌게 마지막 결과를 가지고 있어요.
+  const received = new Map<string, { uri: vscode.Uri; diagnostics: vscode.Diagnostic[]; next: (uri: vscode.Uri, d: vscode.Diagnostic[]) => void }>();
+  function publish(key: string) {
+    const { uri, diagnostics, next } = received.get(key)!;
+    const shown = vscode.workspace.getConfiguration("comfyc.analysis").get("liveErrors", true) ? diagnostics : [];
+    live.set(key, shown);
+    next(uri, shown);
+    onDiagnostics(uri);
+  }
+  vscode.workspace.onDidChangeConfiguration((e) => {
+    if (e.affectsConfiguration("comfyc.analysis")) for (const key of received.keys()) publish(key);
+    if (e.affectsConfiguration("comfyc.build")) void quietRefresh();
+  });
+
   const options: LanguageClientOptions = {
     documentSelector: [{ scheme: "file", language: "cpp" }, { scheme: "file", language: "c" }],
     outputChannelName: "C/C++ 분석",
@@ -115,9 +130,8 @@ export async function startLanguage(root: string, onDiagnostics: (uri: vscode.Ur
         const hints = diagnostics.length ? await invoke<(string | null)[]>("explain", { messages: diagnostics.map((d) => d.message) }) : [];
         if (newest.get(key) !== turn) return; // 기다리는 동안 더 새로운 결과가 왔어요.
         diagnostics.forEach((d, i) => { if (hints[i]) d.message += `\n→ ${hints[i]}`; });
-        live.set(key, diagnostics);
-        next(uri, diagnostics);
-        onDiagnostics(uri);
+        received.set(key, { uri, diagnostics, next });
+        publish(key);
       },
       provideDocumentLinks: () => [], // #include마다 밑줄이 생겨서 꺼요. Ctrl+클릭과 F12로 열 수 있어요.
       provideDocumentFormattingEdits: (document) => format(document),

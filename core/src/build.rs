@@ -1,8 +1,9 @@
+use crate::language::split_command;
 use crate::run::{stoke_run, Launch};
 use crate::toolchain::Toolchain;
 use crate::{files, hidden_command};
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashSet};
 use std::ffi::OsString;
 use std::fs;
@@ -36,6 +37,32 @@ pub struct Plan {
     pub main: PathBuf,
     pub sources: Vec<PathBuf>,
     pub include_dirs: Vec<PathBuf>,
+}
+
+/// 설정 화면에서 고르는 빌드 옵션이에요. CMake 프로젝트에는 쓰지 않아요.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Options {
+    pub cpp_standard: String,
+    pub c_standard: String,
+    pub warnings: String,
+    pub optimization: String,
+    pub compiler_options: String,
+    pub linker_options: String,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        let s = String::from;
+        Options {
+            cpp_standard: s("c++20"),
+            c_standard: s("gnu17"),
+            warnings: s("extra"),
+            optimization: s("O0"),
+            compiler_options: s(""),
+            linker_options: s(""),
+        }
+    }
 }
 
 fn regex(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
@@ -191,14 +218,22 @@ pub fn write_support(dir: &Path) -> Result<(), String> {
 }
 
 /// 빌드와 자동완성이 함께 쓰는 컴파일 옵션이에요. 언어 옵션은 소스 파일에만 붙어요.
-pub fn compile_flags(unit: &Path, include_dirs: &[PathBuf], support: &Path) -> Vec<OsString> {
+pub fn compile_flags(unit: &Path, include_dirs: &[PathBuf], support: &Path, options: &Options) -> Vec<OsString> {
     // clang++와 g++ 모두 -x c 를 주면 C++이 아니라 C로 컴파일해요.
-    let language: &[&str] = match (is_source(unit), is_c(unit)) {
-        (_, true) => &["-x", "c", "-std=gnu17"],
-        (true, _) => &["-std=c++20"],
-        _ => &[],
+    let mut args: Vec<OsString> = match (is_source(unit), is_c(unit)) {
+        (_, true) => vec!["-x".into(), "c".into(), format!("-std={}", options.c_standard).into()],
+        (true, _) => vec![format!("-std={}", options.cpp_standard).into()],
+        _ => vec![],
     };
-    let mut args: Vec<OsString> = language.iter().chain(&["-g", "-O0", "-Wall", "-Wextra"]).map(Into::into).collect();
+    args.extend(["-g".into(), format!("-{}", options.optimization).into()]);
+    let warnings: &[&str] = match options.warnings.as_str() {
+        "none" => &["-w"],
+        "basic" => &["-Wall"],
+        "strict" => &["-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion"],
+        _ => &["-Wall", "-Wextra"],
+    };
+    args.extend(warnings.iter().map(Into::into));
+    args.extend(split_command(&options.compiler_options, cfg!(windows)).into_iter().map(Into::into));
     for dir in include_dirs {
         args.push("-I".into());
         args.push(dir.into());
@@ -208,7 +243,7 @@ pub fn compile_flags(unit: &Path, include_dirs: &[PathBuf], support: &Path) -> V
     args
 }
 
-pub fn build(root: &Path, active: &Path, tc: &Toolchain) -> Result<BuildResult, String> {
+pub fn build(root: &Path, active: &Path, tc: &Toolchain, options: &Options) -> Result<BuildResult, String> {
     let plan = plan(root, active)?;
     let out_dir = root.join(".build");
     let obj_dir = out_dir.join("obj");
@@ -234,7 +269,7 @@ pub fn build(root: &Path, active: &Path, tc: &Toolchain) -> Result<BuildResult, 
             s.spawn(|| loop {
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 let Some(unit) = units.get(i) else { break };
-                let mut args = compile_flags(unit, &plan.include_dirs, &support);
+                let mut args = compile_flags(unit, &plan.include_dirs, &support, options);
                 args.extend(["-fdiagnostics-color=never", "-c"].map(OsString::from));
                 args.push(unit.into());
                 args.push("-o".into());
@@ -261,6 +296,7 @@ pub fn build(root: &Path, active: &Path, tc: &Toolchain) -> Result<BuildResult, 
         } else {
             args.push("-pthread".into());
         }
+        args.extend(split_command(&options.linker_options, cfg!(windows)).into_iter().map(Into::into));
         let (linked, text) = compile(tc, &args, root);
         ok = linked;
         output += &text;

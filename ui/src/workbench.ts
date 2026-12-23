@@ -3,14 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import "vscode/localExtensionHost";
-import "@codingame/monaco-vscode-cpp-default-extension";
-import "@codingame/monaco-vscode-theme-defaults-default-extension";
-import "@codingame/monaco-vscode-theme-seti-default-extension";
-import "@codingame/monaco-vscode-json-default-extension";
-import "@codingame/monaco-vscode-markdown-basics-default-extension";
 import "@codingame/monaco-vscode-search-result-default-extension";
 import "@codingame/monaco-vscode-references-view-default-extension";
-import "@codingame/monaco-vscode-configuration-editing-default-extension";
 import { getService, IEditorService, initialize } from "@codingame/monaco-vscode-api";
 import { ExtensionHostKind, registerExtension } from "@codingame/monaco-vscode-api/extensions";
 import { URI } from "@codingame/monaco-vscode-api/vscode/vs/base/common/uri";
@@ -25,7 +19,6 @@ import dialogs from "@codingame/monaco-vscode-dialogs-service-override";
 import emmet from "@codingame/monaco-vscode-emmet-service-override";
 import environment from "@codingame/monaco-vscode-environment-service-override";
 import explorer from "@codingame/monaco-vscode-explorer-service-override";
-import gallery from "@codingame/monaco-vscode-extension-gallery-service-override";
 import extensions from "@codingame/monaco-vscode-extensions-service-override";
 import { createIndexedDBProviders, registerFileSystemOverlay } from "@codingame/monaco-vscode-files-service-override";
 import host from "@codingame/monaco-vscode-host-service-override";
@@ -67,6 +60,8 @@ import detectionWorkerUrl from "@codingame/monaco-vscode-language-detection-work
 import outputWorkerUrl from "@codingame/monaco-vscode-output-service-override/worker?worker&url";
 import textmateWorkerUrl from "@codingame/monaco-vscode-textmate-service-override/worker?worker&url";
 import { activate } from "./build";
+import { themeNames } from "./look";
+import { configuration as settings, registerSettings } from "./settings";
 import { NativeFiles, NativeSearch, toNative, toUri } from "./native";
 import { NativeTerminals } from "./terminal";
 
@@ -105,7 +100,7 @@ function openRoot(path: string) {
 await initialize(
   {
     ...log(), ...environment(), ...host(), ...lifecycle(), ...storage({ fallbackOverride: { "workbench.activity.showAccounts": false } }),
-    ...extensions({ enableWorkerExtensionHost: false }), ...gallery({ webOnly: false }), ...model(), ...notifications(), ...dialogs(),
+    ...extensions({ enableWorkerExtensionHost: false }), ...model(), ...notifications(), ...dialogs(),
     ...configuration(), ...keybindings(), ...textmate(), ...theme(), ...languages(), ...languageDetection(), ...preferences(),
     ...profile(), ...secretStorage(), ...workingCopy(), ...bulkEdit(), ...trust(), ...accessibility(), ...snippets(), ...emmet(),
     ...explorer(), ...search(), ...scm(), ...debug(), ...task(), ...markers(), ...output(), ...outline(), ...timeline(), ...multiDiff(),
@@ -132,23 +127,18 @@ await initialize(
     productConfiguration: {
       nameShort: "ComfyC",
       nameLong: "ComfyC",
-      extensionsGallery: {
-        serviceUrl: "https://open-vsx.org/vscode/gallery",
-        resourceUrlTemplate: "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{version}/{path}",
-        extensionUrlTemplate: "https://open-vsx.org/vscode/gallery/{publisher}/{name}/latest",
-        controlUrl: "",
-        nlsBaseUrl: "",
-      },
     },
     defaultLayout: first ? { editors: [{ uri: URI.joinPath(rootUri, "main.cpp") }] } : undefined,
     configurationDefaults: {
       "window.menuBarVisibility": "visible",
-      "workbench.colorTheme": "Dark 2026",
+      "workbench.colorTheme": themeNames[0],
+      "workbench.iconTheme": "comfyc",
+      "workbench.preferredDarkColorTheme": themeNames[0],
+      "workbench.preferredLightColorTheme": themeNames[2],
       "window.commandCenter": true,
       "workbench.startupEditor": "none",
       "files.autoGuessEncoding": true, // 예전 한글(CP949) 파일도 읽어요.
       "files.exclude": { "**/.build": true, "**/.stoke": true, "**/.git": true },
-      "extensions.ignoreRecommendations": true,
       "terminal.integrated.profiles.windows": { PowerShell: { path: "powershell.exe", icon: "terminal-powershell" } },
       "terminal.integrated.defaultProfile.windows": "PowerShell",
       "editor.inlayHints.enabled": "offUnlessPressed",
@@ -185,6 +175,10 @@ MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, {
   order: 2,
   command: { id: "comfyc.openFolder", title: "폴더 열기..." },
 });
+// 확장을 쓰지 않으니 명령 팔레트에 남는 확장 관련 명령도 빼요.
+const menuItems = MenuRegistry.getMenuItems.bind(MenuRegistry);
+MenuRegistry.getMenuItems = (menu) =>
+  menu === MenuId.CommandPalette ? menuItems(menu).filter((item) => !("command" in item && /extension|exthost/i.test(item.command.id))) : menuItems(menu);
 MenuRegistry.appendMenuItem(MenuId.MenubarHelpMenu, { group: "z_about", order: 0, command: { id: "comfyc.update", title: "업데이트 확인..." } });
 MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, { group: "z_Exit", order: 1, command: { id: "comfyc.exit", title: "끝내기" } });
 
@@ -196,6 +190,7 @@ const { setAsDefaultApi, registerFileUrl } = registerExtension(
     engines: { vscode: "*" },
     browser: "extension.js", // 디버거를 등록하면 이게 있어야 확장이 꺼지지 않아요. 내용은 비어 있어요.
     contributes: {
+      configuration: settings,
       breakpoints: [{ language: "cpp" }, { language: "c" }],
       debuggers: [{ type: "comfyc", label: "C++", languages: ["cpp", "c"] }],
       viewsWelcome: [{ view: "scm", contents: "현재 폴더에 Git 리포지토리가 없습니다.\n[리포지토리 초기화](command:comfyc.git.init)" }],
@@ -270,6 +265,12 @@ const { setAsDefaultApi, registerFileUrl } = registerExtension(
 registerFileUrl("./extension.js", "data:text/javascript,");
 await setAsDefaultApi();
 activate(root);
+await registerSettings();
+
+// 없어진 VS Code 테마를 골라 둔 설정은 지워서 ComfyC 테마가 나오게 해요.
+const look = vscode.workspace.getConfiguration("workbench");
+if (!themeNames.includes(look.get("colorTheme", ""))) void look.update("colorTheme", undefined, vscode.ConfigurationTarget.Global);
+if (look.get("iconTheme") !== "comfyc") void look.update("iconTheme", undefined, vscode.ConfigurationTarget.Global);
 
 // ---------- 창 버튼 ----------
 

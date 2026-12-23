@@ -9,6 +9,7 @@ import { registerDebugger } from "./debug";
 import { startGit } from "./git";
 import { startLanguage, type Language } from "./language";
 import { toNative, toUri } from "./native";
+import { buildOptions } from "./settings";
 import { checkForUpdate } from "./update";
 
 interface Diagnostic { file: string; line: number; column: number; severity: "error" | "warning"; message: string; hint: string | null }
@@ -110,7 +111,7 @@ export function activate(root: string) {
       statusItem.text = "$(sync~spin) 빌드 중";
       statusItem.show();
       const started = performance.now();
-      const result = await invoke<BuildResult>("build_project", { root, active });
+      const result = await invoke<BuildResult>("build_project", { root, active, options: buildOptions() });
       const name = baseName(result.launch.cwd);
       const seconds = ((performance.now() - started) / 1000).toFixed(1);
       show(result);
@@ -180,7 +181,7 @@ export function activate(root: string) {
   vscode.commands.registerCommand("comfyc.update", () => checkForUpdate(true));
   void prepare().then(async () => {
     startGit(root);
-    void checkForUpdate();
+    void (vscode.workspace.getConfiguration("comfyc.update").get("checkOnStart", true) && checkForUpdate());
     if (!ready) return;
     try {
       language = await startLanguage(root, (uri) => {

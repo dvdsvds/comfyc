@@ -1,5 +1,5 @@
 //! 자동완성과 실시간 오류 표시예요. LLVM의 clangd에게 파일마다 컴파일 방법을 알려줘요.
-use crate::build::{self, compile_flags, Project};
+use crate::build::{self, compile_flags, Options, Project};
 use crate::toolchain::{self, Toolchain};
 use crate::{files, hidden_command};
 use serde::Serialize;
@@ -42,7 +42,7 @@ fn is_header(path: &Path) -> bool {
 }
 
 /// active를 분석하는 데 필요한 파일들의 컴파일 방법이에요. F5로 빌드할 때와 같은 옵션을 써요.
-pub fn commands(data_dir: &Path, root: &Path, active: &Path, tc: &Toolchain) -> Result<Vec<Command>, String> {
+pub fn commands(data_dir: &Path, root: &Path, active: &Path, tc: &Toolchain, options: &Options) -> Result<Vec<Command>, String> {
     let support = data_dir.join("support");
     build::write_support(&support)?;
     if let Some(project) = build::stoke_project(root, active) {
@@ -64,11 +64,10 @@ pub fn commands(data_dir: &Path, root: &Path, active: &Path, tc: &Toolchain) -> 
             let mut args = vec![tc.cxx.to_string_lossy().into_owned()];
             args.extend(tc.prefix_args.iter().cloned());
             if is_header(&file) {
-                let flags: &[&str] =
-                    if only_c { &["-x", "c-header", "-std=gnu17"] } else { &["-x", "c++-header", "-std=c++20"] };
-                args.extend(flags.iter().map(|f| f.to_string()));
+                let (kind, standard) = if only_c { ("c-header", &options.c_standard) } else { ("c++-header", &options.cpp_standard) };
+                args.extend(["-x".into(), kind.into(), format!("-std={standard}")]);
             }
-            args.extend(compile_flags(&file, &plan.include_dirs, &support).iter().map(|a| a.to_string_lossy().into_owned()));
+            args.extend(compile_flags(&file, &plan.include_dirs, &support, options).iter().map(|a| a.to_string_lossy().into_owned()));
             args.push(file.to_string_lossy().into_owned());
             Command { file, cwd: root.into(), args }
         })
@@ -138,7 +137,7 @@ fn from_database(path: &Path, active: &Path) -> Option<Vec<Command>> {
 }
 
 /// 명령 한 줄을 인자로 나눠요. Windows에서는 \ 가 경로 구분자라서 따옴표 앞에서만 특별해요.
-fn split_command(line: &str, windows: bool) -> Vec<String> {
+pub(crate) fn split_command(line: &str, windows: bool) -> Vec<String> {
     let (mut args, mut current, mut open, mut started) = (vec![], String::new(), false, false);
     let mut chars = line.chars().peekable();
     while let Some(c) = chars.next() {

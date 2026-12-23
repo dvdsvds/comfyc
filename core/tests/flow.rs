@@ -73,7 +73,7 @@ fn hello_with_korean_input_and_exit_code() {
         "main.cpp",
         "#include <bits/stdc++.h>\nusing namespace std;\nint main(){ int a,b; cin>>a>>b; cout<<\"합계: \"<<a+b<<endl; return 7; }",
     )]);
-    let b = build::build(&root, &root.join("main.cpp"), &tc()).unwrap();
+    let b = build::build(&root, &root.join("main.cpp"), &tc(), &Default::default()).unwrap();
     assert!(b.ok, "{}", b.output);
     let (out, code) = execute(&b, &format!("3 4{ENTER}"));
     assert!(out.contains("합계: 7"), "{out:?}");
@@ -86,7 +86,7 @@ fn git_sees_sources_but_not_build_results() {
     let git = |args: &[&str]| ide_core::git::run(&root, &args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), None, &[]);
     assert!(git(&["status"]).is_err());
     git(&["init", "-q", "-b", "main"]).unwrap();
-    assert!(build::build(&root, &root.join("한글.cpp"), &tc()).unwrap().ok);
+    assert!(build::build(&root, &root.join("한글.cpp"), &tc(), &Default::default()).unwrap().ok);
     assert_eq!(git(&["status", "--porcelain=v1", "-z", "--untracked-files=all"]).unwrap(), "?? 한글.cpp\0");
 }
 
@@ -105,7 +105,7 @@ fn projects_built_with_another_compiler_are_understood() {
     std::fs::create_dir_all(&build).unwrap();
     std::fs::write(build.join("compile_commands.json"), serde_json::json!([entry("main.cpp"), entry("util.c")]).to_string()).unwrap();
     let data = tempfile::tempdir().unwrap();
-    let list = ide_core::language::commands(data.path(), &root, &root.join("main.cpp"), &tc()).unwrap();
+    let list = ide_core::language::commands(data.path(), &root, &root.join("main.cpp"), &tc(), &Default::default()).unwrap();
     let args = |i: usize| list[i].args.join(" ");
     assert!(args(0).starts_with(&*tc().cxx.to_string_lossy()), "{}", args(0));
     assert!(args(0).contains("-Ideps"));
@@ -127,7 +127,7 @@ fn real_gcc_project_has_no_false_errors() {
     let entry = serde_json::json!([{ "directory": root, "file": main, "arguments": [gcc, "-g", "-std=gnu++20", "-o", "main.obj", "-c", main] }]);
     std::fs::write(root.join("compile_commands.json"), entry.to_string()).unwrap();
 
-    let list = language::commands(&data(), &root, &main, &tc()).unwrap();
+    let list = language::commands(&data(), &root, &main, &tc(), &Default::default()).unwrap();
     println!("{:?}", list[0].args);
     let ours = tempfile::tempdir().unwrap();
     let entry = serde_json::json!([{ "directory": list[0].cwd, "file": list[0].file, "arguments": list[0].args }]);
@@ -145,6 +145,19 @@ fn real_gcc_project_has_no_false_errors() {
 }
 
 #[test]
+fn build_options_are_applied() {
+    let (_d, root) = project(&[("a.cpp", "#include <iostream>\nint main() { int unused; std::cout << __cplusplus << ' ' << NAME; }\n")]);
+    let run = |options: build::Options| build::build(&root, &root.join("a.cpp"), &tc(), &options).unwrap();
+    let options = build::Options { cpp_standard: "c++17".into(), warnings: "none".into(), optimization: "O2".into(), compiler_options: "-DNAME=7".into(), ..Default::default() };
+    let b = run(options.clone());
+    assert!(b.ok && b.diagnostics.is_empty(), "{}", b.output);
+    let out = std::process::Command::new(&b.launch.program).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "201703 7");
+    assert!(run(build::Options { warnings: "basic".into(), ..options.clone() }).output.contains("unused"));
+    assert!(!run(build::Options { linker_options: "-lno_such_library".into(), ..options }).ok);
+}
+
+#[test]
 fn c_files_are_built_as_c() {
     // class와 new는 C++에서만 예약어라서, C로 컴파일해야만 통과해요.
     let (_d, root) = project(&[
@@ -152,7 +165,7 @@ fn c_files_are_built_as_c() {
         ("calc.h", "int add(int a, int b);"),
         ("calc.c", "#include \"calc.h\"\nint add(int a, int b){ return a + b; }"),
     ]);
-    let b = build::build(&root, &root.join("main.c"), &tc()).unwrap();
+    let b = build::build(&root, &root.join("main.c"), &tc(), &Default::default()).unwrap();
     assert!(b.ok, "{}", b.output);
     assert_eq!(b.sources.len(), 2);
     let (out, code) = execute(&b, &format!("3 4{ENTER}"));
@@ -160,7 +173,7 @@ fn c_files_are_built_as_c() {
     assert_eq!(code, 3);
 
     let (_d, root) = project(&[("a.c", "int main(void){\n  printf(\"hi\");\n}\n")]);
-    let b = build::build(&root, &root.join("a.c"), &tc()).unwrap();
+    let b = build::build(&root, &root.join("a.c"), &tc(), &Default::default()).unwrap();
     assert!(b.diagnostics.iter().any(|d| d.line == 2 && d.hint.as_ref().is_some_and(|h| h.contains("stdio.h"))), "{:?}", b.diagnostics);
 }
 
@@ -177,7 +190,7 @@ fn finds_sources_through_headers_and_skips_other_mains() {
     for active in ["src/main.cpp", "lib/calc.cpp"] {
         let mut p = root.clone();
         p.extend(active.split('/'));
-        let b = build::build(&root, &p, &tc()).unwrap();
+        let b = build::build(&root, &p, &tc(), &Default::default()).unwrap();
         assert!(b.ok, "{}", b.output);
         assert_eq!(b.sources.len(), 2);
         assert_eq!(execute(&b, "").1, 5);
@@ -187,7 +200,7 @@ fn finds_sources_through_headers_and_skips_other_mains() {
 #[test]
 fn compile_error_points_to_exact_line() {
     let (_d, root) = project(&[("a.cpp", "int main(){\n  int x = 1\n  return x;\n}\n")]);
-    let b = build::build(&root, &root.join("a.cpp"), &tc()).unwrap();
+    let b = build::build(&root, &root.join("a.cpp"), &tc(), &Default::default()).unwrap();
     assert!(!b.ok);
     let d = &b.diagnostics[0];
     assert_eq!(d.file, root.join("a.cpp"));
@@ -198,7 +211,7 @@ fn compile_error_points_to_exact_line() {
 #[test]
 fn link_error_is_reported() {
     let (_d, root) = project(&[("a.cpp", "int f(int);\nint main(){ return f(1); }\n")]);
-    let b = build::build(&root, &root.join("a.cpp"), &tc()).unwrap();
+    let b = build::build(&root, &root.join("a.cpp"), &tc(), &Default::default()).unwrap();
     assert!(!b.ok);
     assert!(b.diagnostics[0].hint.as_ref().unwrap().contains("f(int)"), "{:?}\n{}", b.diagnostics, b.output);
 }
@@ -213,7 +226,7 @@ fn asks_which_main_when_ambiguous() {
 #[test]
 fn infinite_output_can_be_stopped() {
     let (_d, root) = project(&[("a.cpp", "#include <cstdio>\nint main(){ for(;;) puts(\"spam\"); }")]);
-    let b = build::build(&root, &root.join("a.cpp"), &tc()).unwrap();
+    let b = build::build(&root, &root.join("a.cpp"), &tc(), &Default::default()).unwrap();
     assert!(b.ok, "{}", b.output);
     let (tx, rx) = mpsc::channel();
     // ack를 보내지 않으면 출력이 한도에서 멈춰야 해요.
@@ -369,7 +382,7 @@ fn debugger_stops_at_breakpoint_and_reads_input() {
     let source = "#include <iostream>\n#include <string>\nint main() {\n  std::string name;\n  std::getline(std::cin, name);\n  std::cout << name << std::endl;\n  return 0;\n}\n";
     let (_d, root) = project(&[("main.cpp", source)]);
     let main = root.join("main.cpp");
-    let built = build::build(&root, &main, &toolchain::find(&data()).unwrap()).unwrap();
+    let built = build::build(&root, &main, &toolchain::find(&data()).unwrap(), &Default::default()).unwrap();
     assert!(built.ok, "{}", built.output);
 
     let (tx, rx) = mpsc::channel();
@@ -475,7 +488,7 @@ fn completion_and_live_errors_work() {
         format!("file://{}{p}", if p.starts_with('/') { "" } else { "/" })
     };
     let open = |p: &PathBuf, language: &str| {
-        let changes: serde_json::Map<String, Value> = language::commands(&data(), &root, p, &tc())
+        let changes: serde_json::Map<String, Value> = language::commands(&data(), &root, p, &tc(), &Default::default())
             .unwrap()
             .into_iter()
             .map(|c| (c.file.display().to_string(), json!({ "workingDirectory": c.cwd, "compilationCommand": c.args })))

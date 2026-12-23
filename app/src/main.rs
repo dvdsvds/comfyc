@@ -86,12 +86,12 @@ async fn update_install(app: AppHandle, state: State<'_, Updates>, progress: Cha
 }
 
 #[tauri::command]
-async fn build_project(app: AppHandle, root: PathBuf, active: PathBuf) -> Res<build::BuildResult> {
+async fn build_project(app: AppHandle, root: PathBuf, active: PathBuf, options: build::Options) -> Res<build::BuildResult> {
     let dir = data_dir(&app)?;
     let tc = toolchain::find(&dir).ok_or("컴파일러가 설치되지 않았습니다.")?;
     blocking(move || match build::stoke_project(&root, &active) {
         Some(project) => build::build_with_stoke(&project, &toolchain::env(&dir)),
-        None => build::build(&root, &active, &tc),
+        None => build::build(&root, &active, &tc, &options),
     })
     .await
 }
@@ -124,10 +124,10 @@ async fn language_start(app: AppHandle, state: State<'_, Debuggers>, id: String,
 }
 
 #[tauri::command]
-async fn language_commands(app: AppHandle, root: PathBuf, active: PathBuf) -> Res<Vec<language::Command>> {
+async fn language_commands(app: AppHandle, root: PathBuf, active: PathBuf, options: build::Options) -> Res<Vec<language::Command>> {
     let dir = data_dir(&app)?;
     let tc = toolchain::find(&dir).ok_or("컴파일러가 설치되지 않았습니다.")?;
-    blocking(move || language::commands(&dir, &root, &active, &tc)).await
+    blocking(move || language::commands(&dir, &root, &active, &tc, &options)).await
 }
 
 /// 오류 문구마다 한국어 해결 방법을 찾아요.
