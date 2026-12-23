@@ -8,7 +8,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: setup, path: setup, run-id: 51220980525, github-token: "${{ github.token }}" }
+        with: { name: setup, path: setup, run-id: 51292164426, github-token: "${{ github.token }}" }
       - run: npm i --no-save --no-package-lock --prefix e2e playwright-core
       - run: node e2e/windows.mjs
         env: { SETUP_DIR: setup }
