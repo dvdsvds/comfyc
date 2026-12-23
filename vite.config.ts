@@ -25,9 +25,31 @@ const menuMnemonics: Plugin = {
   },
 };
 
+/** 새 터미널에 뜨는 "Ctrl+Space 제안 표시" 안내를 앱에서 빼요. 설정 항목도 같이 없어져요. */
+const REMOVED: Record<string, string> = {
+  "/inlineHint/browser/terminal.initialHint.contribution.js":
+    "export class InitialHintAddon {}\nexport class TerminalInitialHintContribution { static ID = 'terminal.initialHint'; static get() { return null; } }",
+  "/inlineHint/common/terminalInitialHintConfiguration.js":
+    "export const TerminalInitialHintSettingId = {};\nexport const terminalInitialHintConfiguration = {};",
+};
+const removeTerminalHint: Plugin = {
+  name: "remove-terminal-hint",
+  enforce: "pre",
+  load(id) {
+    const file = Object.keys(REMOVED).find((f) => id.split("?")[0].endsWith(f));
+    if (file) return { code: REMOVED[file], map: null };
+  },
+  // 라이브러리가 바뀌어서 안내가 다시 들어오면 빌드를 멈춰요.
+  generateBundle(_, bundle) {
+    for (const file of Object.values(bundle)) {
+      if (file.type === "chunk" && file.code.includes("terminal-initial-hint")) this.error("터미널 안내가 다시 들어왔어요. vite.config.ts의 REMOVED를 확인해 주세요.");
+    }
+  },
+};
+
 export default defineConfig({
   clearScreen: false,
-  plugins: [vscodeCss, menuMnemonics],
+  plugins: [vscodeCss, menuMnemonics, removeTerminalHint],
   server: { port: 5173, strictPort: true, watch: { ignored: ["**/target/**", "**/tools/**"] } },
   worker: { format: "es" },
   esbuild: { minifySyntax: false },

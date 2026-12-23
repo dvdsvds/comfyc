@@ -93,7 +93,7 @@ pub(crate) fn system_tool(name: &str) -> PathBuf {
 }
 
 pub fn install(data_dir: &Path, item: &Download, progress: impl Fn(String)) -> Result<(), String> {
-    fs::create_dir_all(data_dir).map_err(|e| format!("설치 폴더를 만들지 못했어요 ({e})"))?;
+    fs::create_dir_all(data_dir).map_err(|e| format!("설치 폴더를 생성하지 못했습니다. ({e})"))?;
     let archive = data_dir.join(format!("{}.download", item.dir));
     let staging = data_dir.join(format!("{}.staging", item.dir));
     let result = install_steps(data_dir, item, &archive, &staging, &progress);
@@ -104,7 +104,7 @@ pub fn install(data_dir: &Path, item: &Download, progress: impl Fn(String)) -> R
 
 /// 파일을 내려받으면서 진행 상황을 알려줘요.
 pub(crate) fn fetch(url: &str, dest: &Path, label: &str, progress: &impl Fn(String)) -> Result<(), String> {
-    progress(format!("{label} 내려받는 중이에요"));
+    progress(format!("{label} 다운로드 중"));
     let mut curl = hidden_command(system_tool("curl"))
         .args(["--fail", "--location", "--silent", "--show-error", "--retry", "3", "--output"])
         .arg(dest)
@@ -112,17 +112,17 @@ pub(crate) fn fetch(url: &str, dest: &Path, label: &str, progress: &impl Fn(Stri
         .stdin(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("curl을 실행할 수 없어요 ({e})"))?;
+        .map_err(|e| format!("curl을 실행할 수 없습니다. ({e})"))?;
     while curl.try_wait().map_err(|e| e.to_string())?.is_none() {
         std::thread::sleep(Duration::from_millis(300));
         if let Ok(meta) = fs::metadata(dest) {
-            progress(format!("{label} 내려받는 중이에요 ({}MB)", meta.len() / 1_000_000));
+            progress(format!("{label} 다운로드 중 ({}MB)", meta.len() / 1_000_000));
         }
     }
     let out = curl.wait_with_output().map_err(|e| e.to_string())?;
     if !out.status.success() {
         return Err(format!(
-            "{label} 내려받기에 실패했어요. 인터넷 연결을 확인해 주세요.\n{}",
+            "{label} 다운로드에 실패했습니다. 인터넷 연결을 확인하세요.\n{}",
             String::from_utf8_lossy(&out.stderr).trim()
         ));
     }
@@ -140,7 +140,7 @@ fn install_steps(
     let _ = fs::remove_dir_all(staging);
     fetch(item.url, archive, label, progress)?;
 
-    progress(format!("{label} 압축을 푸는 중이에요. 조금 걸릴 수 있어요"));
+    progress(format!("{label} 압축 해제 중"));
     fs::create_dir_all(staging).map_err(|e| e.to_string())?;
     let out = hidden_command(system_tool("tar"))
         .arg("-xf")
@@ -149,9 +149,9 @@ fn install_steps(
         .arg(staging)
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("tar를 실행할 수 없어요 ({e})"))?;
+        .map_err(|e| format!("tar를 실행할 수 없습니다. ({e})"))?;
     if !out.status.success() {
-        return Err(format!("압축을 풀지 못했어요.\n{}", String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(format!("압축을 해제하지 못했습니다.\n{}", String::from_utf8_lossy(&out.stderr).trim()));
     }
     let unpacked = fs::read_dir(staging)
         .map_err(|e| e.to_string())?
@@ -159,11 +159,11 @@ fn install_steps(
         .map(|e| e.path())
         .chain([staging.to_path_buf()]) // 최상위 폴더 없이 압축된 파일도 있어요.
         .find(|p| item.marker_in(p).is_file())
-        .ok_or_else(|| format!("내려받은 파일에 {label} 프로그램이 없어요"))?;
+        .ok_or_else(|| format!("다운로드한 파일에서 {label} 실행 파일을 찾을 수 없습니다."))?;
 
     let target = data_dir.join(item.dir);
     if target.exists() {
-        fs::remove_dir_all(&target).map_err(|e| format!("이전 {label} 폴더를 지우지 못했어요 ({e})"))?;
+        fs::remove_dir_all(&target).map_err(|e| format!("이전 {label} 폴더를 삭제하지 못했습니다. ({e})"))?;
     }
     // 백신이 새 파일을 검사하는 동안에는 이름 변경이 잠깐 막힐 수 있어요.
     let mut last = None;
@@ -174,7 +174,7 @@ fn install_steps(
         }
         std::thread::sleep(Duration::from_millis(500));
     }
-    Err(format!("{label} 설치를 마치지 못했어요 ({})", last.unwrap()))
+    Err(format!("{label} 설치에 실패했습니다. ({})", last.unwrap()))
 }
 
 /// 앱과 함께 배포하는 도구(stoke, CMake, Ninja) 폴더예요.

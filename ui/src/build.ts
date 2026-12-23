@@ -100,8 +100,8 @@ export function activate(root: string) {
 
   async function run(debug = false) {
     if (busy) return;
-    if (!ready) return void vscode.window.showInformationMessage("컴파일러를 준비하고 있어요. 끝나면 다시 눌러 주세요.");
-    if (!lastFile) return void vscode.window.showInformationMessage("실행할 C 또는 C++ 파일을 먼저 열어 주세요.");
+    if (!ready) return void vscode.window.showInformationMessage("컴파일러 설치 중입니다. 설치가 완료된 후 다시 실행하세요.");
+    if (!lastFile) return void vscode.window.showInformationMessage("실행할 C 또는 C++ 파일을 여세요.");
     const active = lastFile;
     busy = true;
     try {
@@ -116,7 +116,7 @@ export function activate(root: string) {
       show(result);
       void language?.refresh(); // stoke가 컴파일 방법을 바꿨을 수 있어요.
       log.clear();
-      log.append(result.output || "문제 없이 빌드됐어요.\n");
+      log.append(result.output || "빌드 완료\n");
       statusItem.text = result.ok ? `$(check) ${name} 빌드 완료 (${seconds}초)` : `$(error) ${name} 빌드 실패`;
       if (!result.ok) {
         const first = result.diagnostics.find((d) => d.severity === "error");
@@ -155,7 +155,7 @@ export function activate(root: string) {
     ready = have.compiler;
     if (have.compiler && have.git) return;
     try {
-      await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "처음 한 번만 준비해요" }, async (progress) => {
+      await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "개발 환경 설치" }, async (progress) => {
         for (const name of ["compiler", "git"] as const) {
           if (have[name]) continue;
           const channel = new Channel<string>();
@@ -164,7 +164,7 @@ export function activate(root: string) {
           if (name === "compiler") ready = true;
         }
       });
-      void vscode.window.showInformationMessage("준비가 끝났어요. F5를 누르면 실행돼요. 열려 있던 터미널은 새로 열어 주세요.");
+      void vscode.window.showInformationMessage("개발 환경 설치 완료. 기존 터미널은 다시 여세요.");
     } catch (e) {
       if ((await vscode.window.showErrorMessage(String(e), "다시 시도")) === "다시 시도") await prepare();
     }
@@ -188,7 +188,7 @@ export function activate(root: string) {
         if (old?.length) problems.set(uri, withoutLive(uri, old));
       });
     } catch (e) {
-      void vscode.window.showErrorMessage(`자동완성을 켜지 못했어요. ${String(e)}`);
+      void vscode.window.showErrorMessage(`코드 자동 완성을 시작하지 못했습니다. ${String(e)}`);
     }
   });
 }

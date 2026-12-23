@@ -164,7 +164,7 @@ await initialize(
 
 const searchService = await getService(ISearchService);
 for (const type of [0, 1]) searchService.registerSearchResultProvider("file", type, new NativeSearch());
-void files.watchRoot(root).catch((e) => console.warn("폴더를 감시할 수 없어요", e));
+void files.watchRoot(root).catch((e) => console.warn("폴더를 감시할 수 없습니다.", e));
 
 async function pickFolder() {
   const path = await openDialog({ directory: true, title: "폴더 열기", defaultPath: root });
@@ -198,19 +198,19 @@ const { setAsDefaultApi, registerFileUrl } = registerExtension(
     contributes: {
       breakpoints: [{ language: "cpp" }, { language: "c" }],
       debuggers: [{ type: "comfyc", label: "C++", languages: ["cpp", "c"] }],
-      viewsWelcome: [{ view: "scm", contents: "이 폴더는 아직 Git으로 관리되지 않아요.\n[리포지토리 초기화](command:comfyc.git.init)" }],
+      viewsWelcome: [{ view: "scm", contents: "현재 폴더에 Git 리포지토리가 없습니다.\n[리포지토리 초기화](command:comfyc.git.init)" }],
       colors: [
         ["modified", "수정된 파일", "#E2C08D", "#895503"],
         ["added", "추가된 파일", "#81B88B", "#587C0C"],
         ["deleted", "삭제된 파일", "#C74E39", "#AD0707"],
-        ["renamed", "이름이 바뀐 파일", "#73C991", "#007100"],
+        ["renamed", "이름이 변경된 파일", "#73C991", "#007100"],
         ["untracked", "추적되지 않은 파일", "#73C991", "#007100"],
         ["conflicting", "충돌한 파일", "#E4676B", "#AD0707"],
       ].map(([id, description, dark, light]) => ({
         id: `gitDecoration.${id}ResourceForeground`, description, defaults: { dark, light, highContrast: dark, highContrastLight: light },
       })),
       commands: [
-        { command: "comfyc.start", title: "ComfyC: 실행 (중단점이 있으면 디버깅)", icon: "$(play)" },
+        { command: "comfyc.start", title: "ComfyC: 실행 또는 디버그", icon: "$(play)" },
         { command: "comfyc.run", title: "ComfyC: 디버깅 없이 실행" },
         { command: "comfyc.update", title: "ComfyC: 업데이트 확인" },
         { command: "comfyc.git.init", title: "리포지토리 초기화", category: "Git" },
@@ -219,14 +219,14 @@ const { setAsDefaultApi, registerFileUrl } = registerExtension(
         { command: "comfyc.git.push", title: "푸시", category: "Git" },
         { command: "comfyc.git.pull", title: "풀", category: "Git" },
         { command: "comfyc.git.sync", title: "동기화", category: "Git" },
-        { command: "comfyc.git.checkout", title: "브랜치 바꾸기...", category: "Git" },
+        { command: "comfyc.git.checkout", title: "브랜치 전환...", category: "Git" },
         { command: "comfyc.git.openFile", title: "파일 열기", category: "Git", icon: "$(go-to-file)" },
-        { command: "comfyc.git.stage", title: "변경 내용 스테이징", category: "Git", icon: "$(add)" },
+        { command: "comfyc.git.stage", title: "변경 사항 스테이징", category: "Git", icon: "$(add)" },
         { command: "comfyc.git.unstage", title: "스테이징 취소", category: "Git", icon: "$(remove)" },
-        { command: "comfyc.git.discard", title: "변경 내용 취소", category: "Git", icon: "$(discard)" },
-        { command: "comfyc.git.stageAll", title: "모든 변경 내용 스테이징", category: "Git", icon: "$(add)" },
+        { command: "comfyc.git.discard", title: "변경 사항 취소", category: "Git", icon: "$(discard)" },
+        { command: "comfyc.git.stageAll", title: "모든 변경 사항 스테이징", category: "Git", icon: "$(add)" },
         { command: "comfyc.git.unstageAll", title: "모두 스테이징 취소", category: "Git", icon: "$(remove)" },
-        { command: "comfyc.git.discardAll", title: "모든 변경 내용 취소", category: "Git", icon: "$(discard)" },
+        { command: "comfyc.git.discardAll", title: "모든 변경 사항 취소", category: "Git", icon: "$(discard)" },
         { command: "comfyc.stop", title: "ComfyC: 실행 중지", icon: "$(debug-stop)" },
       ],
       keybindings: [
@@ -296,7 +296,7 @@ void win.onCloseRequested(async (event) => {
   if (!dirty.length) return;
   event.preventDefault();
   const answer = await vscode.window.showWarningMessage(
-    `저장하지 않은 파일이 ${dirty.length}개 있어요. 저장할까요?`,
+    `저장되지 않은 파일이 ${dirty.length}개 있습니다.`,
     { modal: true },
     "저장",
     "저장 안 함",

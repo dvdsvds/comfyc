@@ -53,7 +53,7 @@ class NativeProcess extends SimpleTerminalProcess {
       if (reason) this.data.fire(`\r\n\x1b[33m${reason}\x1b[0m\r\n`);
       if (this.launch) {
         const shown = code > 0xffff ? `0x${code.toString(16).toUpperCase()}` : code;
-        this.data.fire(`\r\n\x1b[90m[프로그램 종료, 코드 ${shown}] 아무 키나 누르면 닫혀요.\x1b[0m\r\n`);
+        this.data.fire(`\r\n\x1b[90m[프로그램 종료, 코드 ${shown}] 닫으려면 아무 키나 누르세요.\x1b[0m\r\n`);
       }
       this.exit.fire(code);
     };

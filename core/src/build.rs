@@ -173,8 +173,8 @@ pub fn plan_in(project: &Project, root: &Path, active: &Path) -> Result<Plan, St
     }
     match plans.len() {
         1 => Ok(plans.remove(0)),
-        0 if mains.is_empty() => Err("main() 함수가 있는 .c나 .cpp 파일이 없어요. int main() { } 을 추가해 주세요.".into()),
-        _ => Err("main() 함수가 있는 파일이 여러 개예요. 실행할 파일을 열고 F5를 눌러 주세요.".into()),
+        0 if mains.is_empty() => Err("main() 함수가 있는 소스 파일을 찾을 수 없습니다. int main() { }을 추가하세요.".into()),
+        _ => Err("main() 함수가 있는 파일이 여러 개입니다. 실행할 파일을 연 후 F5를 누르세요.".into()),
     }
 }
 
@@ -187,7 +187,7 @@ const UTF8_CONSOLE: &str = include_str!("../support/utf8_console.cpp");
 pub fn write_support(dir: &Path) -> Result<(), String> {
     fs::create_dir_all(dir.join("bits"))
         .and_then(|_| fs::write(dir.join("bits").join("stdc++.h"), BITS_STDCPP))
-        .map_err(|e| format!("빌드 폴더를 준비하지 못했어요 ({e})"))
+        .map_err(|e| format!("빌드 폴더를 생성하지 못했습니다. ({e})"))
 }
 
 /// 빌드와 자동완성이 함께 쓰는 컴파일 옵션이에요. 언어 옵션은 소스 파일에만 붙어요.
@@ -213,7 +213,7 @@ pub fn build(root: &Path, active: &Path, tc: &Toolchain) -> Result<BuildResult, 
     let out_dir = root.join(".build");
     let obj_dir = out_dir.join("obj");
     let support = out_dir.join("support");
-    let io = |e: std::io::Error| format!("빌드 폴더를 준비하지 못했어요 ({e})");
+    let io = |e: std::io::Error| format!("빌드 폴더를 생성하지 못했습니다. ({e})");
     fs::create_dir_all(&obj_dir).map_err(io)?;
     fs::write(out_dir.join(".gitignore"), "*\n").map_err(io)?; // 빌드 결과가 Git에 올라가지 않게 해요.
     write_support(&support)?;
@@ -309,7 +309,7 @@ pub fn build_with_stoke(project: &Path, env: &[(String, OsString)]) -> Result<Bu
         .envs(env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("stoke를 실행할 수 없어요 ({e})"))?;
+        .map_err(|e| format!("stoke를 실행할 수 없습니다. ({e})"))?;
     let output = (String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr)).replace("\r\n", "\n");
     let ok = out.status.success();
     let mut diagnostics = parse_diagnostics(&output, project);
@@ -334,7 +334,7 @@ fn compile(tc: &Toolchain, args: &[OsString], cwd: &Path) -> (bool, String) {
             text += &String::from_utf8_lossy(&out.stderr);
             (out.status.success(), text.replace("\r\n", "\n"))
         }
-        Err(e) => (false, format!("컴파일러를 실행할 수 없어요: {} ({e})\n", tc.cxx.display())),
+        Err(e) => (false, format!("컴파일러를 실행할 수 없습니다: {} ({e})\n", tc.cxx.display())),
     }
 }
 
@@ -369,7 +369,7 @@ fn link_error(output: &str, main: &Path) -> Option<Diagnostic> {
             column: 1,
             severity: "error".into(),
             message: c[0].trim().into(),
-            hint: Some(format!("{name} 이(가) 아직 실행 중이라 새로 만들지 못했어요. 그 프로그램을 끄고 다시 빌드해 주세요.")),
+            hint: Some(format!("{name} 파일이 사용 중입니다. 실행 중인 프로그램을 종료한 후 다시 빌드하세요.")),
         });
     }
     let line = output
@@ -377,9 +377,9 @@ fn link_error(output: &str, main: &Path) -> Option<Diagnostic> {
         .find(|l| l.contains("undefined") || l.contains("multiple definition") || l.contains("duplicate symbol"))
         .or_else(|| output.lines().find(|l| l.contains("error") || l.contains("컴파일러")))?;
     let hint = if let Some(c) = undefined.captures(output) {
-        Some(format!("{} 의 선언만 있고 내용이 없어요. 함수 본문을 작성했는지, 이름과 매개변수가 같은지 확인해 주세요.", c[1].trim()))
+        Some(format!("{}의 정의를 찾을 수 없습니다. 함수 본문, 이름, 매개변수를 확인하세요.", c[1].trim()))
     } else if line.contains("multiple definition") || line.contains("duplicate symbol") {
-        Some("같은 함수나 변수가 두 파일에 있어요. 한쪽을 지우거나 이름을 바꿔 주세요.".into())
+        Some("동일한 함수 또는 변수가 여러 파일에 정의되어 있습니다. 중복된 정의를 제거하거나 이름을 변경하세요.".into())
     } else {
         None
     };
@@ -405,29 +405,29 @@ fn hint(message: &str) -> Option<String> {
     let name = regex(&QUOTED, r"['‘]([^'’]+)['’]").captures(message).map(|c| c[1].to_string()).unwrap_or_default();
     let has = |s: &str| message.contains(s);
     let text = if has("expected ';'") || has("expected ‘;’") || has("expected ‘,’ or ‘;’") || has("expected ',' or ';'") || has("expected initializer before") {
-        "표시된 위치(또는 바로 윗줄 끝)에 세미콜론(;)을 넣어 주세요.".into()
+        "표시된 위치 또는 윗줄 끝에 세미콜론(;)을 추가하세요.".into()
     } else if has("expected '}'") || has("expected ‘}’") {
-        "중괄호가 덜 닫혔어요. { 와 } 의 짝을 맞춰 주세요.".into()
+        "중괄호가 닫히지 않았습니다. {와 }의 짝을 확인하세요.".into()
     } else if has("undeclared library function") || has("undeclared function") || has("implicit declaration of function") {
-        format!("{name} 함수를 찾을 수 없어요. 철자와 #include 를 확인해 주세요. printf 와 scanf 는 #include <stdio.h> 가 필요해요.")
+        format!("{name} 함수를 찾을 수 없습니다. 철자와 #include를 확인하세요. printf와 scanf에는 #include <stdio.h>가 필요합니다.")
     } else if has("undeclared identifier") || has("was not declared") {
-        format!("{name} 을(를) 찾을 수 없어요. 철자, 변수 선언, #include 를 확인해 주세요. C++의 cout, string 등은 using namespace std; 도 필요해요.")
+        format!("선언되지 않은 식별자입니다: {name}. 철자, 선언, #include를 확인하세요. 표준 라이브러리는 std:: 또는 using namespace std;가 필요합니다.")
     } else if has("file not found") || has("No such file") {
-        "이 이름의 헤더 파일이 없어요. 파일 이름과 위치를 확인해 주세요. stoke add로 넣은 라이브러리라면 F5로 한 번 빌드해 주세요.".into()
+        "헤더 파일을 찾을 수 없습니다. 파일 이름과 경로를 확인하세요. stoke add로 추가한 라이브러리는 빌드 후 인식됩니다.".into()
     } else if has("no member named") || has("has no member") {
-        format!("{name} 이라는 멤버가 없어요. 철자를 확인하고, 바로 윗줄이 . 이나 -> 로 끝나 있지 않은지 봐 주세요.")
+        format!("존재하지 않는 멤버입니다: {name}. 철자와 윗줄 끝의 . 또는 ->를 확인하세요.")
     } else if has("no matching function") {
-        "이 매개변수로 호출할 수 있는 함수가 없어요. 매개변수의 개수와 자료형을 확인해 주세요.".into()
+        "인수와 일치하는 함수가 없습니다. 인수의 개수와 자료형을 확인하세요.".into()
     } else if has("redefinition of") {
-        format!("{name} 이(가) 이미 만들어져 있어요. 이름을 바꾸거나 하나를 지워 주세요.")
+        format!("이미 정의된 이름입니다: {name}. 이름을 변경하거나 중복된 정의를 제거하세요.")
     } else if has("unused variable") {
-        format!("{name} 변수를 만들고 쓰지 않았어요. 필요 없으면 지워도 돼요.")
+        format!("사용되지 않는 변수입니다: {name}.")
     } else if has("uninitialized") {
-        format!("{name} 에 값을 넣기 전에 사용했어요. 선언할 때 = 0 처럼 초기화해 주세요.")
+        format!("초기화되지 않은 변수입니다: {name}. 선언 시 초깃값을 지정하세요.")
     } else if has("using the result of an assignment") || has("suggest parentheses around assignment") {
-        "비교하려면 = 대신 == 를 써 주세요.".into()
+        "조건식에 대입 연산자(=)가 사용되었습니다. 비교에는 ==를 사용하세요.".into()
     } else if has("comparison of integers of different signs") || has("comparison of integer expressions of different signedness") {
-        "부호가 다른 정수를 비교했어요. int 대신 size_t 를 쓰거나 형 변환해 주세요.".into()
+        "부호가 다른 정수를 비교합니다. size_t를 사용하거나 형 변환하세요.".into()
     } else {
         return None;
     };
@@ -453,12 +453,12 @@ mod tests {
     fn explains_locked_program() {
         let output = "[100%] Linking CXX executable gui-test.exe\nC:/msys64/ucrt64/bin/ld.exe: cannot open output file gui-test.exe: Permission denied\ncollect2.exe: error: ld returned 1 exit status\n";
         let d = link_error(output, Path::new("CMakeLists.txt")).unwrap();
-        assert!(d.hint.unwrap().starts_with("gui-test.exe 이(가) 아직 실행 중"));
+        assert!(d.hint.unwrap().starts_with("gui-test.exe 파일이 사용 중"));
     }
 
     #[test]
     fn explains_live_errors() {
-        assert!(explain("No member named 'cout' in 'std::string'").unwrap().starts_with("cout 이라는"));
+        assert!(explain("No member named 'cout' in 'std::string'").unwrap().contains("멤버입니다: cout."));
         assert!(explain("Expected ';' after expression (fix available)").unwrap().contains("세미콜론"));
         assert!(explain("").is_none());
     }

@@ -6,10 +6,10 @@ export async function checkForUpdate(manual = false) {
   try {
     const version = await invoke<string | null>("update_check");
     if (!version) {
-      if (manual) void vscode.window.showInformationMessage("이미 최신 버전이에요.");
+      if (manual) void vscode.window.showInformationMessage("최신 버전입니다.");
       return;
     }
-    if ((await vscode.window.showInformationMessage(`새 버전 ${version}이(가) 있어요.`, "업데이트", "나중에")) !== "업데이트") return;
+    if ((await vscode.window.showInformationMessage(`새 버전 ${version} 사용 가능`, "업데이트", "나중에")) !== "업데이트") return;
     if (!(await vscode.workspace.saveAll(false))) return;
     await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "업데이트" }, async (progress) => {
       const channel = new Channel<string>();

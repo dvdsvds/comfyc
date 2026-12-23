@@ -92,7 +92,7 @@ await step("화면이 뜨고 예제가 열려요", () => page.locator(".view-lin
 await step("예전 폴더를 이어서 써요", async () => {
   if (!existsSync(join(process.env.LOCALAPPDATA, "io.comfyc.app", "marker"))) throw new Error("옮겨지지 않았어요");
 });
-await step("컴파일러를 내려받아요", () => page.getByText("준비가 끝났어요").first().waitFor({ timeout: 600_000 }));
+await step("컴파일러를 내려받아요", () => page.getByText("개발 환경 설치 완료").first().waitFor({ timeout: 600_000 }));
 await step("업데이트를 알려줘요", () => page.getByText("새 버전 99.0.0").first().waitFor());
 await step("중단점에서 멈춰요", async () => {
   await page.locator(".view-line", { hasText: "안녕하세요" }).click();
@@ -118,6 +118,9 @@ await step("터미널이 PowerShell이에요", async () => {
   await page.keyboard.type("stoke --version");
   await page.keyboard.press("Enter");
   await wait(5000);
+});
+await step("새 터미널에 안내 문구가 없어요", async () => {
+  if (await page.locator(".terminal-initial-hint").count()) throw new Error("안내 문구가 보여요");
 });
 await step("자동완성이 나와요", async () => {
   await page.locator(".view-line", { hasText: "getline" }).first().click();

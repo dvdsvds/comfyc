@@ -81,7 +81,7 @@ pub fn start(
     rows: u16,
     on_event: impl Fn(Event) + Send + Sync + 'static,
 ) -> Result<Arc<Session>, String> {
-    let fail = |e: &dyn std::fmt::Display| format!("프로그램을 실행할 수 없어요: {} ({e})", launch.program.display());
+    let fail = |e: &dyn std::fmt::Display| format!("프로그램을 실행할 수 없습니다: {} ({e})", launch.program.display());
     let pair = native_pty_system().openpty(size(cols, rows)).map_err(|e| fail(&e))?;
     let mut cmd = CommandBuilder::new(&launch.program);
     cmd.args(&launch.args);
@@ -185,10 +185,10 @@ impl Session {
 /// 종료 코드를 사람이 읽을 수 있는 말로 바꿔요.
 pub fn explain_exit(code: u32) -> Option<&'static str> {
     Some(match code {
-        0xC000_0005 => "잘못된 메모리에 접근했어요. 배열 범위와 널 포인터를 확인해 주세요.",
-        0xC000_00FD => "스택이 가득 찼어요. 끝나지 않는 재귀나 아주 큰 지역 배열을 확인해 주세요.",
-        0xC000_0094 => "정수를 0으로 나눴어요. 나누는 값이 0인지 먼저 확인해 주세요.",
-        0xC000_0409 | 3 if cfg!(windows) => "프로그램이 비정상 종료됐어요. 처리하지 않은 예외나 abort()를 확인해 주세요.",
+        0xC000_0005 => "잘못된 메모리에 접근했습니다. 배열 범위와 널 포인터를 확인하세요.",
+        0xC000_00FD => "스택 오버플로가 발생했습니다. 재귀 종료 조건과 지역 배열의 크기를 확인하세요.",
+        0xC000_0094 => "정수를 0으로 나누었습니다. 나누는 값을 확인하세요.",
+        0xC000_0409 | 3 if cfg!(windows) => "프로그램이 비정상 종료되었습니다. 처리되지 않은 예외 또는 abort() 호출을 확인하세요.",
         _ => return None,
     })
 }

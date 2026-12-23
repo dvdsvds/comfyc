@@ -25,7 +25,7 @@ pub struct TextFile {
 /// 폴더를 트리 순서(폴더 먼저, 이름순)로 훑어요. 숨김 폴더와 링크는 건너뛰어요.
 pub fn list(root: &Path) -> Result<Vec<Entry>, String> {
     let mut out = Vec::new();
-    walk(root, 0, &mut out).map_err(|e| format!("폴더를 읽을 수 없어요: {} ({e})", root.display()))?;
+    walk(root, 0, &mut out).map_err(|e| format!("폴더를 읽을 수 없습니다: {} ({e})", root.display()))?;
     Ok(out)
 }
 
@@ -54,21 +54,21 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<Entry>) -> std::io::Result<()> {
 }
 
 pub fn read(path: &Path) -> Result<TextFile, String> {
-    let fail = |e: std::io::Error| format!("파일을 열 수 없어요: {} ({e})", path.display());
+    let fail = |e: std::io::Error| format!("파일을 열 수 없습니다: {} ({e})", path.display());
     if fs::metadata(path).map_err(fail)?.len() > MAX_FILE_BYTES {
-        return Err(format!("파일이 너무 커요 (5MB 초과): {}", path.display()));
+        return Err(format!("파일 크기가 5MB를 초과합니다: {}", path.display()));
     }
     let bytes = fs::read(path).map_err(fail)?;
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
     if bytes.contains(&0) {
-        return Err(format!("텍스트 파일이 아니에요: {}", path.display()));
+        return Err(format!("텍스트 파일이 아닙니다: {}", path.display()));
     }
     if let Ok(text) = std::str::from_utf8(bytes) {
         return Ok(TextFile { text: text.into(), converted: false });
     }
     let (text, _, had_errors) = encoding_rs::EUC_KR.decode(bytes);
     if had_errors {
-        return Err(format!("글자 인코딩을 알 수 없어요: {}", path.display()));
+        return Err(format!("문자 인코딩을 확인할 수 없습니다: {}", path.display()));
     }
     Ok(TextFile { text: text.into_owned(), converted: true })
 }
@@ -150,7 +150,7 @@ pub fn search(root: &Path, query: &Query) -> Result<Vec<Match>, String> {
     let re = regex::RegexBuilder::new(&pattern)
         .case_insensitive(!query.is_case_sensitive)
         .build()
-        .map_err(|e| format!("정규식이 올바르지 않아요: {e}"))?;
+        .map_err(|e| format!("정규식이 올바르지 않습니다: {e}"))?;
     let mut out = Vec::new();
     for path in all_files(root) {
         let Ok(file) = read(&path) else { continue };
@@ -187,8 +187,8 @@ pub fn default_workspace(documents: &Path) -> Result<PathBuf, String> {
     let old = documents.join("CppProjects");
     let root = if old.is_dir() { old } else { documents.join("ComfyC") };
     if !root.exists() {
-        fs::create_dir_all(&root).map_err(|e| format!("기본 폴더를 만들지 못했어요 ({e})"))?;
-        write(&root.join("main.cpp"), HELLO.as_bytes()).map_err(|e| format!("예제 파일을 만들지 못했어요 ({e})"))?;
+        fs::create_dir_all(&root).map_err(|e| format!("기본 폴더를 생성하지 못했습니다. ({e})"))?;
+        write(&root.join("main.cpp"), HELLO.as_bytes()).map_err(|e| format!("예제 파일을 생성하지 못했습니다. ({e})"))?;
     }
     Ok(root)
 }

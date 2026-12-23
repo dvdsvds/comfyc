@@ -21,7 +21,7 @@ fn find(data_dir: &Path, name: &str, variable: &str) -> Option<PathBuf> {
 
 /// clangd와 실행 옵션이에요. 분석 결과는 프로젝트가 아니라 사용자 캐시 폴더에 저장돼요.
 pub fn server(data_dir: &Path, tc: &Toolchain) -> Result<(PathBuf, Vec<OsString>), String> {
-    let program = find(data_dir, "clangd", "COMFYC_CLANGD").ok_or("자동완성 도구(clangd)를 찾지 못했어요")?;
+    let program = find(data_dir, "clangd", "COMFYC_CLANGD").ok_or("코드 자동 완성 도구(clangd)를 찾을 수 없습니다.")?;
     // 컴파일 방법은 commands()로 직접 알려주니 빈 폴더를 줘서 프로젝트 안에 .cache를 만들지 않게 해요.
     let empty = data_dir.join("clangd");
     std::fs::create_dir_all(&empty).map_err(|e| e.to_string())?;
@@ -171,7 +171,7 @@ fn split_command(line: &str, windows: bool) -> Vec<String> {
 /// 코드를 정리해요. .clang-format 파일이 있으면 그 규칙을, 없으면 4칸 들여쓰기를 써요.
 /// lines는 정리할 줄 범위(1부터, 끝 포함)예요.
 pub fn format(data_dir: &Path, file: &Path, text: &str, lines: Option<(u32, u32)>) -> Result<String, String> {
-    let program = find(data_dir, "clang-format", "COMFYC_CLANG_FORMAT").ok_or("코드 정리 도구(clang-format)를 찾지 못했어요")?;
+    let program = find(data_dir, "clang-format", "COMFYC_CLANG_FORMAT").ok_or("코드 서식 도구(clang-format)를 찾을 수 없습니다.")?;
     let has_style = file.ancestors().skip(1).any(|d| d.join(".clang-format").is_file() || d.join("_clang-format").is_file());
     let style = if has_style { "file" } else { "{BasedOnStyle: LLVM, IndentWidth: 4, AccessModifierOffset: -4}" };
     let mut cmd = hidden_command(program);
@@ -184,11 +184,11 @@ pub fn format(data_dir: &Path, file: &Path, text: &str, lines: Option<(u32, u32)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("코드를 정리하지 못했어요 ({e})"))?;
+        .map_err(|e| format!("코드 서식을 적용하지 못했습니다. ({e})"))?;
     child.stdin.take().unwrap().write_all(text.as_bytes()).map_err(|e| e.to_string())?;
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if !out.status.success() {
-        return Err(format!("코드를 정리하지 못했어요. {}", String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(format!("코드 서식을 적용하지 못했습니다. {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
     String::from_utf8(out.stdout).map_err(|e| e.to_string())
 }

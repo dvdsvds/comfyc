@@ -84,9 +84,9 @@ pub async fn fs_read(path: PathBuf) -> Res<Response> {
 /// 내용은 바이트 그대로, 경로는 헤더(URL 인코딩)로 받아요. 이미지 같은 파일도 깨지지 않아요.
 #[tauri::command]
 pub async fn fs_write(request: Request<'_>) -> Res<()> {
-    let InvokeBody::Raw(data) = request.body() else { return Err("Unknown:잘못된 요청이에요".into()) };
+    let InvokeBody::Raw(data) = request.body() else { return Err("Unknown:잘못된 요청입니다.".into()) };
     let data = data.clone();
-    let path = request.headers().get("path").and_then(|v| v.to_str().ok()).ok_or("Unknown:경로가 없어요")?;
+    let path = request.headers().get("path").and_then(|v| v.to_str().ok()).ok_or("Unknown:경로가 지정되지 않았습니다.")?;
     let path = PathBuf::from(percent_encoding::percent_decode_str(path).decode_utf8_lossy().into_owned());
     blocking(move || files::write(&path, &data).map_err(fail)).await
 }
@@ -115,7 +115,7 @@ pub async fn fs_rename(from: PathBuf, to: PathBuf, overwrite: bool) -> Res<()> {
         // Windows에서 대소문자만 바꾸는 경우는 같은 파일이라 허용해요.
         let same = from.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase();
         if !overwrite && !same && to.exists() {
-            return Err("FileExists:같은 이름이 이미 있어요".into());
+            return Err("FileExists:같은 이름의 항목이 이미 존재합니다.".into());
         }
         fs::rename(&from, &to).map_err(fail)
     })

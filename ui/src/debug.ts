@@ -19,7 +19,7 @@ type Message = vscode.DebugProtocolMessage & {
 };
 type AdapterEvent = { kind: "message" | "closed"; text: string };
 
-const EXCEPTIONS: Record<string, string> = { cpp_throw: "예외가 발생할 때 (throw)", cpp_catch: "예외를 잡을 때 (catch)" };
+const EXCEPTIONS: Record<string, string> = { cpp_throw: "예외 발생 시 중단 (throw)", cpp_catch: "예외 처리 시 중단 (catch)" };
 
 /** 화면에 보이기 좋게 다듬어요. */
 function tidy({ body }: Message) {

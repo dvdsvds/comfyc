@@ -37,10 +37,10 @@ impl Adapter {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|e| format!("{label} 실행에 실패했어요: {} ({e})", program.display()))?;
+            .map_err(|e| format!("{label} 실행에 실패했습니다: {} ({e})", program.display()))?;
         let stdin = child.stdin.take();
-        let mut stdout = BufReader::new(child.stdout.take().ok_or("프로그램과 연결하지 못했어요")?);
-        let mut stderr = child.stderr.take().ok_or("프로그램과 연결하지 못했어요")?;
+        let mut stdout = BufReader::new(child.stdout.take().ok_or("프로그램에 연결하지 못했습니다.")?);
+        let mut stderr = child.stderr.take().ok_or("프로그램에 연결하지 못했습니다.")?;
         let errors = std::thread::spawn(move || {
             let mut text = Vec::new();
             let _ = stderr.read_to_end(&mut text);
@@ -57,10 +57,10 @@ impl Adapter {
 
     pub fn send(&self, message: &str) -> Result<(), String> {
         let mut stdin = self.stdin.lock().unwrap();
-        let pipe = stdin.as_mut().ok_or_else(|| format!("{}가 이미 끝났어요", self.label))?;
+        let pipe = stdin.as_mut().ok_or_else(|| format!("{}: 이미 종료되었습니다.", self.label))?;
         write!(pipe, "Content-Length: {}\r\n\r\n{message}", message.len())
             .and_then(|_| pipe.flush())
-            .map_err(|e| format!("{}와 연결이 끊겼어요 ({e})", self.label))
+            .map_err(|e| format!("{}: 연결이 끊어졌습니다. ({e})", self.label))
     }
 
     pub fn stop(&self) {
@@ -96,7 +96,7 @@ fn read_message(input: &mut impl BufRead) -> Option<String> {
 pub fn stoke_target(project: &Path) -> Result<Launch, String> {
     let directory = project.join(".stoke").join("build").join("debug");
     let reply = directory.join(".cmake").join("api").join("v1").join("reply");
-    let unknown = || "실행 파일을 찾지 못했어요. 터미널에서 stoke build를 한 번 실행해 주세요.".to_string();
+    let unknown = || "실행 파일을 찾을 수 없습니다. 터미널에서 stoke build를 실행하세요.".to_string();
     let json = |name: &str| -> Option<Value> { serde_json::from_slice(&std::fs::read(reply.join(name)).ok()?).ok() };
 
     let mut indexes: Vec<String> = std::fs::read_dir(&reply)
@@ -135,7 +135,7 @@ pub fn stoke_target(project: &Path) -> Result<Launch, String> {
                 [] => return Err(unknown()),
                 many => {
                     let names: Vec<&str> = many.iter().map(|(n, _)| n.as_str()).collect();
-                    return Err(format!("실행 파일이 여러 개라 무엇을 디버깅할지 정할 수 없어요: {}", names.join(", ")));
+                    return Err(format!("실행 파일이 여러 개이므로 디버그 대상을 결정할 수 없습니다: {}", names.join(", ")));
                 }
             }
         }

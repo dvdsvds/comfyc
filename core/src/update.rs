@@ -21,7 +21,7 @@ fn number(version: &str) -> Option<[u32; 3]> {
 }
 
 fn parse(release: &str, current: &str) -> Result<Option<Update>, String> {
-    let release: serde_json::Value = serde_json::from_str(release).map_err(|e| format!("업데이트 정보를 읽지 못했어요 ({e})"))?;
+    let release: serde_json::Value = serde_json::from_str(release).map_err(|e| format!("업데이트 정보를 읽지 못했습니다. ({e})"))?;
     let tag = release["tag_name"].as_str().unwrap_or_default();
     if number(tag).is_none() || number(tag) <= number(current) {
         return Ok(None);
@@ -46,9 +46,9 @@ pub fn check(current: &str) -> Result<Option<Update>, String> {
         .arg(url)
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("curl을 실행할 수 없어요 ({e})"))?;
+        .map_err(|e| format!("curl을 실행할 수 없습니다. ({e})"))?;
     if !out.status.success() {
-        return Err(format!("업데이트를 확인하지 못했어요. {}", String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(format!("업데이트를 확인하지 못했습니다. {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
     parse(&String::from_utf8_lossy(&out.stdout), current)
 }
@@ -62,10 +62,10 @@ pub fn install(data_dir: &Path, update: &Update, progress: impl Fn(String)) -> R
     let sha256: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
     if sha256 != update.sha256 {
         let _ = std::fs::remove_file(&setup);
-        return Err("내려받은 파일이 원본과 달라서 설치하지 않았어요. 다시 시도해 주세요.".into());
+        return Err("다운로드한 파일이 원본과 일치하지 않아 설치를 중단했습니다. 다시 시도하세요.".into());
     }
     // /P: 진행 표시만 보여요, /R: 끝나면 앱을 켜요.
-    Command::new(&setup).args(["/P", "/R", "/UPDATE"]).spawn().map_err(|e| format!("설치를 시작하지 못했어요 ({e})"))?;
+    Command::new(&setup).args(["/P", "/R", "/UPDATE"]).spawn().map_err(|e| format!("설치를 시작하지 못했습니다. ({e})"))?;
     Ok(())
 }
 
@@ -94,7 +94,7 @@ mod tests {
         let path = file.display().to_string().replace('\\', "/");
         let url = format!("file://{}{path}", if path.starts_with('/') { "" } else { "/" });
         let update = Update { version: "1.0.0".into(), url, sha256: "00".into() };
-        assert!(install(dir.path(), &update, |_| {}).unwrap_err().contains("원본과 달라서"));
+        assert!(install(dir.path(), &update, |_| {}).unwrap_err().contains("원본과 일치하지 않아"));
         assert!(!dir.path().join("update-setup.exe").exists());
     }
 }

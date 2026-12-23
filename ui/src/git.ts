@@ -16,7 +16,7 @@ const LETTERS: Record<string, [string, string]> = {
   T: ["수정됨", "gitDecoration.modifiedResourceForeground"],
   A: ["추가됨", "gitDecoration.addedResourceForeground"],
   D: ["삭제됨", "gitDecoration.deletedResourceForeground"],
-  R: ["이름 바뀜", "gitDecoration.renamedResourceForeground"],
+  R: ["이름 변경됨", "gitDecoration.renamedResourceForeground"],
   C: ["복사됨", "gitDecoration.renamedResourceForeground"],
   U: ["추적되지 않음", "gitDecoration.untrackedResourceForeground"],
   "!": ["충돌", "gitDecoration.conflictingResourceForeground"],
@@ -107,10 +107,10 @@ class Repository {
     this.scm.count = groups.conflicts.length + groups.index.length + groups.working.length;
     this.scm.inputBox.placeholder = `메시지(${this.branch}에서 Ctrl+Enter로 커밋)`;
     this.scm.statusBarCommands = [
-      { command: "comfyc.git.checkout", title: `$(git-branch) ${this.branch}${this.scm.count ? "*" : ""}`, tooltip: "브랜치 바꾸기", arguments: [this.scm] },
+      { command: "comfyc.git.checkout", title: `$(git-branch) ${this.branch}${this.scm.count ? "*" : ""}`, tooltip: "브랜치 전환", arguments: [this.scm] },
       this.upstream
-        ? { command: "comfyc.git.sync", title: `$(sync) ${behind}↓ ${ahead}↑`, tooltip: "변경 내용 동기화", arguments: [this.scm] }
-        : { command: "comfyc.git.push", title: "$(cloud-upload)", tooltip: "브랜치 올리기", arguments: [this.scm] },
+        ? { command: "comfyc.git.sync", title: `$(sync) ${behind}↓ ${ahead}↑`, tooltip: "변경 사항 동기화", arguments: [this.scm] }
+        : { command: "comfyc.git.push", title: "$(cloud-upload)", tooltip: "브랜치 푸시", arguments: [this.scm] },
     ];
     decorationsChanged.fire(undefined);
     for (const d of vscode.workspace.textDocuments) if (d.uri.scheme === "comfygit") contentChanged.fire(d.uri);
@@ -127,7 +127,7 @@ class Repository {
       contextValue: staged ? "staged" : "changed",
       decorations: { strikeThrough: code === "D", tooltip: LETTERS[code]?.[0] },
     } as State;
-    (state as { command: vscode.Command }).command = { command: "comfyc.git.open", title: "변경 내용 열기", arguments: [state] };
+    (state as { command: vscode.Command }).command = { command: "comfyc.git.open", title: "변경 사항 열기", arguments: [state] };
     return state;
   }
 
@@ -151,8 +151,8 @@ class Repository {
   async discard(changes: Change[]) {
     if (!changes.length) return;
     const what = changes.length === 1 ? changes[0].path : `파일 ${changes.length}개`;
-    const extra = changes.some((c) => c.code === "U") ? " 새로 만든 파일은 휴지통으로 가요." : "";
-    if ((await vscode.window.showWarningMessage(`${what}의 변경 내용을 취소할까요? 되돌릴 수 없어요.${extra}`, { modal: true }, "변경 내용 취소")) !== "변경 내용 취소") return;
+    const extra = changes.some((c) => c.code === "U") ? " 추적되지 않은 파일은 휴지통으로 이동합니다." : "";
+    if ((await vscode.window.showWarningMessage(`${what}의 변경 사항을 취소합니다. 이 작업은 되돌릴 수 없습니다.${extra}`, { modal: true }, "변경 사항 취소")) !== "변경 사항 취소") return;
     const tracked = changes.filter((c) => c.code !== "U").map((c) => c.path);
     if (tracked.length) await this.git(["checkout", "-q", "--pathspec-from-file=-", "--pathspec-file-nul"], tracked.join("\0"));
     for (const c of changes) if (c.code === "U") await vscode.workspace.fs.delete(c.uri, { useTrash: true });
@@ -162,13 +162,13 @@ class Repository {
 
   async commit() {
     const message = this.scm.inputBox.value.trim();
-    if (!message) return void vscode.window.showInformationMessage("커밋 메시지를 먼저 적어 주세요.");
+    if (!message) return void vscode.window.showInformationMessage("커밋 메시지를 입력하세요.");
     await vscode.workspace.saveAll(false);
     await this.refresh();
-    if (this.conflicts.resourceStates.length) return void vscode.window.showWarningMessage("충돌을 먼저 해결하고 + 를 눌러 스테이징해 주세요.");
+    if (this.conflicts.resourceStates.length) return void vscode.window.showWarningMessage("병합 충돌이 있습니다. 충돌을 해결한 후 파일을 스테이징하세요.");
     if (!this.index.resourceStates.length) {
-      if (!this.working.resourceStates.length) return void vscode.window.showInformationMessage("커밋할 변경 내용이 없어요.");
-      if ((await vscode.window.showWarningMessage("스테이징된 변경 내용이 없어요. 모든 변경 내용을 커밋할까요?", { modal: true }, "모두 커밋")) !== "모두 커밋") return;
+      if (!this.working.resourceStates.length) return void vscode.window.showInformationMessage("커밋할 변경 사항이 없습니다.");
+      if ((await vscode.window.showWarningMessage("스테이징된 변경 사항이 없습니다. 모든 변경 사항을 커밋합니다.", { modal: true }, "모두 커밋")) !== "모두 커밋") return;
       await this.stage(this.allPaths("working").map((c) => c.path));
     }
     if (!(await this.identity())) return;
@@ -178,7 +178,7 @@ class Repository {
 
   /** 처음 커밋할 때 필요한 이름과 이메일을 물어봐요. */
   private async identity() {
-    for (const [key, prompt] of [["user.name", "커밋에 남길 이름"], ["user.email", "커밋에 남길 이메일 (공개 저장소에서는 누구나 볼 수 있어요)"]]) {
+    for (const [key, prompt] of [["user.name", "커밋 작성자 이름"], ["user.email", "커밋 작성자 이메일 (공개 리포지토리에서는 외부에 공개됨)"]]) {
       if (await this.git(["config", key]).catch(() => "")) continue;
       const value = await vscode.window.showInputBox({ prompt, ignoreFocusOut: true });
       if (!value?.trim()) return false;
@@ -190,7 +190,7 @@ class Repository {
   async push() {
     if (this.upstream) return void (await this.git(["push"]));
     if (!(await this.git(["remote"])).trim()) {
-      const url = await vscode.window.showInputBox({ prompt: "올릴 GitHub 저장소 주소", placeHolder: "https://github.com/이름/저장소", ignoreFocusOut: true });
+      const url = await vscode.window.showInputBox({ prompt: "푸시할 GitHub 리포지토리 주소", placeHolder: "https://github.com/사용자/리포지토리", ignoreFocusOut: true });
       if (!url?.trim()) return;
       await this.git(["remote", "add", "origin", url.trim()]);
     }
@@ -202,8 +202,8 @@ class Repository {
 
   async checkout() {
     const names = (await this.git(["branch", "--format=%(refname:short)"])).split("\n").filter(Boolean);
-    const create = "$(plus) 새 브랜치 만들기...";
-    const pick = await vscode.window.showQuickPick([create, ...names], { placeHolder: "바꿀 브랜치를 고르세요" });
+    const create = "$(plus) 새 브랜치...";
+    const pick = await vscode.window.showQuickPick([create, ...names], { placeHolder: "전환할 브랜치 선택" });
     if (!pick) return;
     if (pick !== create) return void (await this.git(["switch", pick]));
     const name = await vscode.window.showInputBox({ prompt: "새 브랜치 이름" });

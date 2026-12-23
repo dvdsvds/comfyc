@@ -21,7 +21,7 @@ pub fn run(cwd: &Path, args: &[String], input: Option<&str>, env: &[(String, OsS
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("git을 실행할 수 없어요 ({e})"))?;
+        .map_err(|e| format!("Git을 실행할 수 없습니다. ({e})"))?;
     if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
         stdin.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
     }

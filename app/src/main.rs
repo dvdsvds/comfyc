@@ -73,7 +73,7 @@ async fn update_check(app: AppHandle, state: State<'_, Updates>) -> Res<Option<S
 
 #[tauri::command]
 async fn update_install(app: AppHandle, state: State<'_, Updates>, progress: Channel<String>) -> Res<()> {
-    let found = state.0.lock().unwrap().clone().ok_or("새 버전이 없어요")?;
+    let found = state.0.lock().unwrap().clone().ok_or("설치할 새 버전이 없습니다.")?;
     let dir = data_dir(&app)?;
     blocking(move || {
         update::install(&dir, &found, |m| {
@@ -88,7 +88,7 @@ async fn update_install(app: AppHandle, state: State<'_, Updates>, progress: Cha
 #[tauri::command]
 async fn build_project(app: AppHandle, root: PathBuf, active: PathBuf) -> Res<build::BuildResult> {
     let dir = data_dir(&app)?;
-    let tc = toolchain::find(&dir).ok_or("컴파일러가 아직 설치되지 않았어요")?;
+    let tc = toolchain::find(&dir).ok_or("컴파일러가 설치되지 않았습니다.")?;
     blocking(move || match build::stoke_project(&root, &active) {
         Some(project) => build::build_with_stoke(&project, &toolchain::env(&dir)),
         None => build::build(&root, &active, &tc),
@@ -116,9 +116,9 @@ fn forward(events: Channel<DebugEvent>) -> impl Fn(debug::Event) + Send + 'stati
 #[tauri::command]
 async fn language_start(app: AppHandle, state: State<'_, Debuggers>, id: String, events: Channel<DebugEvent>) -> Res<()> {
     let dir = data_dir(&app)?;
-    let tc = toolchain::find(&dir).ok_or("컴파일러가 아직 설치되지 않았어요")?;
+    let tc = toolchain::find(&dir).ok_or("컴파일러가 설치되지 않았습니다.")?;
     let (program, args) = language::server(&dir, &tc)?;
-    let adapter = debug::Adapter::start("자동완성 도구", &program, &args, &toolchain::env(&dir), forward(events))?;
+    let adapter = debug::Adapter::start("코드 자동 완성 도구", &program, &args, &toolchain::env(&dir), forward(events))?;
     state.0.lock().unwrap().insert(id, adapter);
     Ok(())
 }
@@ -126,7 +126,7 @@ async fn language_start(app: AppHandle, state: State<'_, Debuggers>, id: String,
 #[tauri::command]
 async fn language_commands(app: AppHandle, root: PathBuf, active: PathBuf) -> Res<Vec<language::Command>> {
     let dir = data_dir(&app)?;
-    let tc = toolchain::find(&dir).ok_or("컴파일러가 아직 설치되지 않았어요")?;
+    let tc = toolchain::find(&dir).ok_or("컴파일러가 설치되지 않았습니다.")?;
     blocking(move || language::commands(&dir, &root, &active, &tc)).await
 }
 
@@ -161,7 +161,7 @@ async fn debug_target(root: PathBuf, active: PathBuf, launch: run::Launch) -> Re
 #[tauri::command]
 async fn debug_start(app: AppHandle, state: State<'_, Debuggers>, id: String, events: Channel<DebugEvent>) -> Res<()> {
     let dir = data_dir(&app)?;
-    let program = debug::find(&dir).ok_or("디버거(lldb-dap)를 찾지 못했어요")?;
+    let program = debug::find(&dir).ok_or("디버거(lldb-dap)를 찾을 수 없습니다.")?;
     let adapter = debug::Adapter::start("디버거", &program, &[], &toolchain::env(&dir), forward(events))?;
     state.0.lock().unwrap().insert(id, adapter);
     Ok(())
@@ -170,7 +170,7 @@ async fn debug_start(app: AppHandle, state: State<'_, Debuggers>, id: String, ev
 #[tauri::command]
 fn debug_send(state: State<Debuggers>, id: String, message: String) -> Res<()> {
     let adapter = state.0.lock().unwrap().get(&id).cloned();
-    adapter.ok_or("이미 끝났어요")?.send(&message)
+    adapter.ok_or("이미 종료되었습니다.")?.send(&message)
 }
 
 #[tauri::command]
@@ -285,7 +285,7 @@ async fn terminal_stop_all(state: State<'_, Sessions>, debuggers: State<'_, Debu
 #[tauri::command]
 fn new_window() -> Res<()> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    std::process::Command::new(exe).spawn().map(|_| ()).map_err(|e| format!("새 창을 열지 못했어요 ({e})"))
+    std::process::Command::new(exe).spawn().map(|_| ()).map_err(|e| format!("새 창을 열지 못했습니다. ({e})"))
 }
 
 /// 화면에서 난 오류를 개발할 때 콘솔에서 볼 수 있게 해요.
@@ -372,7 +372,7 @@ fn main() {
             terminal_resize
         ])
         .build(tauri::generate_context!())
-        .expect("앱을 시작하지 못했어요")
+        .expect("앱을 시작하지 못했습니다.")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 // IDE를 닫으면 실행 중이던 프로그램도 같이 끝내요.
