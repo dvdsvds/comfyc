@@ -1,0 +1,8 @@
+node_modules/
+dist/
+target/
+app/gen/
+.build/
+tools/
+release/
+e2e/out/

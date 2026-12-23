@@ -1,0 +1,260 @@
+/** VS Code의 실제 작업 화면을 띄워요. */
+import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import "vscode/localExtensionHost";
+import "@codingame/monaco-vscode-cpp-default-extension";
+import "@codingame/monaco-vscode-theme-defaults-default-extension";
+import "@codingame/monaco-vscode-theme-seti-default-extension";
+import "@codingame/monaco-vscode-json-default-extension";
+import "@codingame/monaco-vscode-markdown-basics-default-extension";
+import "@codingame/monaco-vscode-search-result-default-extension";
+import "@codingame/monaco-vscode-references-view-default-extension";
+import "@codingame/monaco-vscode-configuration-editing-default-extension";
+import { getService, IEditorService, initialize } from "@codingame/monaco-vscode-api";
+import { ExtensionHostKind, registerExtension } from "@codingame/monaco-vscode-api/extensions";
+import { URI } from "@codingame/monaco-vscode-api/vscode/vs/base/common/uri";
+import { CommandsRegistry } from "@codingame/monaco-vscode-api/vscode/vs/platform/commands/common/commands";
+import { MenuId, MenuRegistry } from "@codingame/monaco-vscode-api/vscode/vs/platform/actions/common/actions";
+import { ISearchService } from "@codingame/monaco-vscode-api/vscode/vs/workbench/services/search/common/search.service";
+import accessibility from "@codingame/monaco-vscode-accessibility-service-override";
+import bulkEdit from "@codingame/monaco-vscode-bulk-edit-service-override";
+import configuration from "@codingame/monaco-vscode-configuration-service-override";
+import debug from "@codingame/monaco-vscode-debug-service-override";
+import dialogs from "@codingame/monaco-vscode-dialogs-service-override";
+import emmet from "@codingame/monaco-vscode-emmet-service-override";
+import environment from "@codingame/monaco-vscode-environment-service-override";
+import explorer from "@codingame/monaco-vscode-explorer-service-override";
+import gallery from "@codingame/monaco-vscode-extension-gallery-service-override";
+import extensions from "@codingame/monaco-vscode-extensions-service-override";
+import { createIndexedDBProviders, registerFileSystemOverlay } from "@codingame/monaco-vscode-files-service-override";
+import host from "@codingame/monaco-vscode-host-service-override";
+import keybindings from "@codingame/monaco-vscode-keybindings-service-override";
+import languageDetection from "@codingame/monaco-vscode-language-detection-worker-service-override";
+import languages from "@codingame/monaco-vscode-languages-service-override";
+import lifecycle from "@codingame/monaco-vscode-lifecycle-service-override";
+import localization from "@codingame/monaco-vscode-localization-service-override";
+import log from "@codingame/monaco-vscode-log-service-override";
+import markers from "@codingame/monaco-vscode-markers-service-override";
+import model from "@codingame/monaco-vscode-model-service-override";
+import multiDiff from "@codingame/monaco-vscode-multi-diff-editor-service-override";
+import notifications from "@codingame/monaco-vscode-notifications-service-override";
+import outline from "@codingame/monaco-vscode-outline-service-override";
+import output from "@codingame/monaco-vscode-output-service-override";
+import preferences from "@codingame/monaco-vscode-preferences-service-override";
+import quickaccess from "@codingame/monaco-vscode-quickaccess-service-override";
+import scm from "@codingame/monaco-vscode-scm-service-override";
+import search from "@codingame/monaco-vscode-search-service-override";
+import secretStorage from "@codingame/monaco-vscode-secret-storage-service-override";
+import snippets from "@codingame/monaco-vscode-snippets-service-override";
+import storage from "@codingame/monaco-vscode-storage-service-override";
+import task from "@codingame/monaco-vscode-task-service-override";
+import terminal from "@codingame/monaco-vscode-terminal-service-override";
+import textmate from "@codingame/monaco-vscode-textmate-service-override";
+import theme from "@codingame/monaco-vscode-theme-service-override";
+import timeline from "@codingame/monaco-vscode-timeline-service-override";
+import profile from "@codingame/monaco-vscode-user-data-profile-service-override";
+import banner from "@codingame/monaco-vscode-view-banner-service-override";
+import statusBar from "@codingame/monaco-vscode-view-status-bar-service-override";
+import titleBar from "@codingame/monaco-vscode-view-title-bar-service-override";
+import welcome from "@codingame/monaco-vscode-welcome-service-override";
+import workbench from "@codingame/monaco-vscode-workbench-service-override";
+import workingCopy from "@codingame/monaco-vscode-working-copy-service-override";
+import trust from "@codingame/monaco-vscode-workspace-trust-service-override";
+import * as vscode from "vscode";
+import editorWorkerUrl from "monaco-editor/esm/vs/editor/editor.worker.js?worker&url";
+import detectionWorkerUrl from "@codingame/monaco-vscode-language-detection-worker-service-override/worker?worker&url";
+import outputWorkerUrl from "@codingame/monaco-vscode-output-service-override/worker?worker&url";
+import textmateWorkerUrl from "@codingame/monaco-vscode-textmate-service-override/worker?worker&url";
+import { activate } from "./build";
+import { NativeFiles, NativeSearch, toNative, toUri } from "./native";
+import { NativeTerminals } from "./terminal";
+
+const workers: Record<string, string> = {
+  editorWorkerService: editorWorkerUrl,
+  TextMateWorker: textmateWorkerUrl,
+  OutputLinkDetectionWorker: outputWorkerUrl,
+  LanguageDetectionWorker: detectionWorkerUrl,
+};
+self.MonacoEnvironment = {
+  getWorkerUrl: (_, label) => new URL(workers[label], import.meta.url).href,
+  getWorkerOptions: () => ({ type: "module" }),
+};
+
+const files = new NativeFiles();
+await createIndexedDBProviders(); // 설정, 단축키, 창 배치를 저장해요.
+registerFileSystemOverlay(1, files);
+await invoke("terminal_stop_all");
+
+// ---------- 어떤 폴더를 열지 정하기 ----------
+
+async function findRoot() {
+  const last = localStorage.getItem("root");
+  if (last && (await files.stat(toUri(last)).then((s) => (s.type & 2) !== 0, () => false))) return { root: last, first: false };
+  return { root: await invoke<string>("default_workspace"), first: !last };
+}
+const { root, first } = await findRoot();
+localStorage.setItem("root", root);
+const rootUri = toUri(root);
+
+function openRoot(path: string) {
+  localStorage.setItem("root", path);
+  location.reload();
+}
+
+await initialize(
+  {
+    ...log(), ...environment(), ...host(), ...lifecycle(), ...storage({ fallbackOverride: { "workbench.activity.showAccounts": false } }),
+    ...extensions({ enableWorkerExtensionHost: false }), ...gallery({ webOnly: false }), ...model(), ...notifications(), ...dialogs(),
+    ...configuration(), ...keybindings(), ...textmate(), ...theme(), ...languages(), ...languageDetection(), ...preferences(),
+    ...profile(), ...secretStorage(), ...workingCopy(), ...bulkEdit(), ...trust(), ...accessibility(), ...snippets(), ...emmet(),
+    ...explorer(), ...search(), ...scm(), ...debug(), ...task(), ...markers(), ...output(), ...outline(), ...timeline(), ...multiDiff(),
+    ...terminal(new NativeTerminals(root)), ...welcome(), ...banner(), ...statusBar(), ...titleBar(), ...workbench(),
+    ...localization({
+      availableLanguages: [{ locale: "ko", languageName: "한국어" }],
+      async setLocale() {},
+      async clearLocale() {},
+    }),
+    ...quickaccess({ isKeybindingConfigurationVisible: () => true, shouldUseGlobalPicker: () => true }),
+  },
+  document.getElementById("workbench")!,
+  {
+    enableWorkspaceTrust: false,
+    workspaceProvider: {
+      trusted: true,
+      workspace: { folderUri: rootUri },
+      async open(target) {
+        if (target && "folderUri" in target) openRoot(toNative(URI.revive(target.folderUri)));
+        else await invoke("new_window");
+        return true;
+      },
+    },
+    productConfiguration: {
+      nameShort: "ComfyC",
+      nameLong: "ComfyC",
+      extensionsGallery: {
+        serviceUrl: "https://open-vsx.org/vscode/gallery",
+        resourceUrlTemplate: "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{version}/{path}",
+        extensionUrlTemplate: "https://open-vsx.org/vscode/gallery/{publisher}/{name}/latest",
+        controlUrl: "",
+        nlsBaseUrl: "",
+      },
+    },
+    defaultLayout: first ? { editors: [{ uri: URI.joinPath(rootUri, "main.cpp") }] } : undefined,
+    configurationDefaults: {
+      "window.menuBarVisibility": "visible",
+      "workbench.colorTheme": "Dark 2026",
+      "window.commandCenter": true,
+      "workbench.startupEditor": "none",
+      "files.autoGuessEncoding": true, // 예전 한글(CP949) 파일도 읽어요.
+      "files.exclude": { "**/.build": true, "**/.stoke": true, "**/.git": true },
+      "extensions.ignoreRecommendations": true,
+      "terminal.integrated.profiles.windows": { PowerShell: { path: "powershell.exe", icon: "terminal-powershell" } },
+      "terminal.integrated.defaultProfile.windows": "PowerShell",
+      "terminal.integrated.commandsToSkipShell": ["comfyc.start", "comfyc.run", "comfyc.stop"], // 터미널을 쓰는 중에도 F5가 돼요.
+      "terminal.integrated.fontFamily": 'Consolas, "D2Coding", "Noto Sans Mono CJK KR", monospace',
+    },
+  },
+  { userHome: URI.file("/") },
+);
+
+// ---------- 앱 연결 ----------
+
+const searchService = await getService(ISearchService);
+for (const type of [0, 1]) searchService.registerSearchResultProvider("file", type, new NativeSearch());
+void files.watchRoot(root).catch((e) => console.warn("폴더를 감시할 수 없어요", e));
+
+async function pickFolder() {
+  const path = await openDialog({ directory: true, title: "폴더 열기", defaultPath: root });
+  if (path) openRoot(path);
+}
+async function pickFile() {
+  const path = await openDialog({ title: "파일 열기", defaultPath: root });
+  if (path) await (await getService(IEditorService)).openEditor({ resource: toUri(path) });
+}
+// 같은 이름으로 다시 등록하면 메뉴와 단축키가 Windows 기본 창을 열어요.
+for (const id of ["comfyc.openFolder", "workbench.action.files.openFolder", "workbench.action.addRootFolder"]) CommandsRegistry.registerCommand(id, pickFolder);
+for (const id of ["workbench.action.files.openFile", "workbench.action.files.openFileFolder"]) CommandsRegistry.registerCommand(id, pickFile);
+
+// 브라우저판 메뉴에 빠져 있는 항목이에요.
+CommandsRegistry.registerCommand("comfyc.exit", () => getCurrentWindow().close());
+MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, {
+  group: "2_open",
+  order: 2,
+  command: { id: "comfyc.openFolder", title: "폴더 열기..." },
+});
+MenuRegistry.appendMenuItem(MenuId.MenubarHelpMenu, { group: "z_about", order: 0, command: { id: "comfyc.update", title: "업데이트 확인..." } });
+MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, { group: "z_Exit", order: 1, command: { id: "comfyc.exit", title: "끝내기" } });
+
+const { setAsDefaultApi, registerFileUrl } = registerExtension(
+  {
+    name: "build",
+    publisher: "comfyc",
+    version: "1.0.0",
+    engines: { vscode: "*" },
+    browser: "extension.js", // 디버거를 등록하면 이게 있어야 확장이 꺼지지 않아요. 내용은 비어 있어요.
+    contributes: {
+      breakpoints: [{ language: "cpp" }, { language: "c" }],
+      debuggers: [{ type: "comfyc", label: "C++", languages: ["cpp", "c"] }],
+      commands: [
+        { command: "comfyc.start", title: "ComfyC: 실행 (중단점이 있으면 디버깅)", icon: "$(play)" },
+        { command: "comfyc.run", title: "ComfyC: 디버깅 없이 실행" },
+        { command: "comfyc.update", title: "ComfyC: 업데이트 확인" },
+        { command: "comfyc.stop", title: "ComfyC: 실행 중지", icon: "$(debug-stop)" },
+      ],
+      keybindings: [
+        { command: "comfyc.start", key: "f5", when: "!inDebugMode" },
+        { command: "comfyc.run", key: "ctrl+f5" },
+        { command: "comfyc.stop", key: "shift+f5", when: "!inDebugMode" },
+        // 브라우저판에서 다르게 잡힌 단축키를 설치판과 같게 맞춰요.
+        { command: "workbench.action.files.newUntitledFile", key: "ctrl+n" },
+        { command: "workbench.action.newWindow", key: "ctrl+shift+n" },
+        { command: "comfyc.openFolder", key: "ctrl+k ctrl+o" },
+        { command: "workbench.action.quickOpenPreviousRecentlyUsedEditorInGroup", key: "ctrl+tab", when: "!inEditorsPicker" },
+        { command: "workbench.action.quickOpenLeastRecentlyUsedEditorInGroup", key: "ctrl+shift+tab", when: "!inEditorsPicker" },
+      ],
+      menus: {
+        "editor/title/run": [{ command: "comfyc.start", when: "resourceLangId == cpp || resourceLangId == c" }],
+        "editor/title": [{ command: "comfyc.stop", when: "comfyc.running && !inDebugMode", group: "navigation" }],
+      },
+    },
+  },
+  ExtensionHostKind.LocalProcess,
+);
+registerFileUrl("./extension.js", "data:text/javascript,");
+await setAsDefaultApi();
+activate(root);
+
+// ---------- 창 버튼 ----------
+
+const win = getCurrentWindow();
+document.getElementById("win-min")!.onclick = () => void win.minimize();
+document.getElementById("win-max")!.onclick = () => void win.toggleMaximize();
+document.getElementById("win-close")!.onclick = () => void win.close();
+
+const isTitleBar = (e: MouseEvent) => {
+  const el = e.target as Element;
+  return e.button === 0 && !!el.closest(".part.titlebar") && !el.closest("a, button, .action-item, .menubar-menu-button, .command-center, .monaco-toolbar");
+};
+window.addEventListener("mousedown", (e) => { if (isTitleBar(e) && e.detail === 1) void win.startDragging(); }, true);
+window.addEventListener("dblclick", (e) => { if (isTitleBar(e)) void win.toggleMaximize(); }, true);
+
+const applyTheme = (kind: vscode.ColorThemeKind) =>
+  document.body.classList.toggle("light", kind === vscode.ColorThemeKind.Light || kind === vscode.ColorThemeKind.HighContrastLight);
+applyTheme(vscode.window.activeColorTheme.kind);
+vscode.window.onDidChangeActiveColorTheme((t) => applyTheme(t.kind));
+
+// 저장하지 않은 파일이 있으면 닫기 전에 물어봐요.
+void win.onCloseRequested(async (event) => {
+  const dirty = vscode.workspace.textDocuments.filter((d) => d.isDirty);
+  if (!dirty.length) return;
+  event.preventDefault();
+  const answer = await vscode.window.showWarningMessage(
+    `저장하지 않은 파일이 ${dirty.length}개 있어요. 저장할까요?`,
+    { modal: true },
+    "저장",
+    "저장 안 함",
+  );
+  if (answer === "저장" && !(await vscode.workspace.saveAll(true))) return;
+  if (answer) await win.destroy();
+});

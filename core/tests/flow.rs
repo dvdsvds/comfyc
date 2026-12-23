@@ -1,0 +1,373 @@
+//! 실제 컴파일러로 "작성 → 빌드 → 실행"을 확인해요.
+use ide_core::{build, files, run, toolchain};
+use std::path::PathBuf;
+use std::sync::mpsc;
+use std::time::Duration;
+
+fn project(list: &[(&str, &str)]) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    // 한글과 공백이 있는 경로에서도 되어야 해요.
+    let root = dir.path().join(std::env::var("COMFYC_TEST_DIR").unwrap_or("내 프로젝트".into()));
+    std::fs::create_dir(&root).unwrap();
+    for (name, text) in list {
+        let mut p = root.clone();
+        p.extend(name.split('/'));
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    }
+    (dir, root)
+}
+
+/// 컴파일러가 있는 폴더예요. 없으면 시스템 컴파일러를 써요.
+fn data() -> PathBuf {
+    std::env::var_os("COMFYC_TEST_DATA").unwrap_or("/nonexistent".into()).into()
+}
+
+/// 앱이 처음 켜질 때처럼 실제로 내려받아요: COMFYC_TEST_DATA=<폴더> cargo test -- --ignored downloads
+#[test]
+#[ignore]
+#[cfg(windows)]
+fn downloads_real_tools() {
+    for item in [&toolchain::COMPILER, &toolchain::GIT] {
+        toolchain::install(&data(), item, |_| {}).unwrap();
+    }
+    assert!(toolchain::find(&data()).is_some() && toolchain::git_ready(&data()));
+}
+
+fn tc() -> toolchain::Toolchain {
+    toolchain::find(&data()).expect("컴파일러가 필요해요")
+}
+
+fn execute(b: &build::BuildResult, input: &str) -> (String, u32) {
+    execute_in(&b.launch, &[], input)
+}
+
+fn execute_in(launch: &run::Launch, env: &[(String, std::ffi::OsString)], input: &str) -> (String, u32) {
+    let (tx, rx) = mpsc::channel();
+    let s = run::start(launch, env, 100, 30, move |e| {
+        let _ = tx.send(e);
+    })
+    .unwrap();
+    // Windows 터미널은 시작할 때 커서 위치를 물어봐요. 실제 앱에서는 xterm.js가 답해요.
+    if cfg!(windows) {
+        s.write(b"\x1b[1;1R");
+    }
+    s.write(input.as_bytes());
+    let mut out = Vec::new();
+    loop {
+        match rx.recv_timeout(Duration::from_secs(60)).expect("프로그램이 끝나지 않았어요") {
+            run::Event::Output(d) => {
+                s.ack(d.len());
+                out.extend(d)
+            }
+            run::Event::Exit(code) => return (String::from_utf8_lossy(&out).into_owned(), code),
+        }
+    }
+}
+
+const ENTER: &str = if cfg!(windows) { "\r" } else { "\n" };
+
+#[test]
+fn hello_with_korean_input_and_exit_code() {
+    let (_d, root) = project(&[(
+        "main.cpp",
+        "#include <bits/stdc++.h>\nusing namespace std;\nint main(){ int a,b; cin>>a>>b; cout<<\"합계: \"<<a+b<<endl; return 7; }",
+    )]);
+    let b = build::build(&root, &root.join("main.cpp"), &tc()).unwrap();
+    assert!(b.ok, "{}", b.output);
+    let (out, code) = execute(&b, &format!("3 4{ENTER}"));
+    assert!(out.contains("합계: 7"), "{out:?}");
+    assert_eq!(code, 7);
+}
+
+#[test]
+fn c_files_are_built_as_c() {
+    // class와 new는 C++에서만 예약어라서, C로 컴파일해야만 통과해요.
+    let (_d, root) = project(&[
+        ("main.c", "#include <stdio.h>\n#include \"calc.h\"\nint main(void){ int class, new; scanf(\"%d %d\", &class, &new); printf(\"합계: %d\\n\", add(class, new)); return 3; }"),
+        ("calc.h", "int add(int a, int b);"),
+        ("calc.c", "#include \"calc.h\"\nint add(int a, int b){ return a + b; }"),
+    ]);
+    let b = build::build(&root, &root.join("main.c"), &tc()).unwrap();
+    assert!(b.ok, "{}", b.output);
+    assert_eq!(b.sources.len(), 2);
+    let (out, code) = execute(&b, &format!("3 4{ENTER}"));
+    assert!(out.contains("합계: 7"), "{out:?}");
+    assert_eq!(code, 3);
+
+    let (_d, root) = project(&[("a.c", "int main(void){\n  printf(\"hi\");\n}\n")]);
+    let b = build::build(&root, &root.join("a.c"), &tc()).unwrap();
+    assert!(b.diagnostics.iter().any(|d| d.line == 2 && d.hint.as_ref().is_some_and(|h| h.contains("stdio.h"))), "{:?}", b.diagnostics);
+}
+
+#[test]
+fn finds_sources_through_headers_and_skips_other_mains() {
+    let (_d, root) = project(&[
+        ("src/main.cpp", "#include \"calc.h\"\nint main(){ return add(2,3); }"),
+        ("src/other.cpp", "int main(){ this is broken }"),
+        ("include/calc.h", "#pragma once\nint add(int,int);"),
+        ("lib/calc.cpp", "#include \"calc.h\"\nint add(int a,int b){ return a+b; }"),
+        ("lib/unrelated.cpp", "broken code"),
+    ]);
+    // 헤더의 짝인 calc.cpp를 보고 있어도 빌드돼야 해요.
+    for active in ["src/main.cpp", "lib/calc.cpp"] {
+        let mut p = root.clone();
+        p.extend(active.split('/'));
+        let b = build::build(&root, &p, &tc()).unwrap();
+        assert!(b.ok, "{}", b.output);
+        assert_eq!(b.sources.len(), 2);
+        assert_eq!(execute(&b, "").1, 5);
+    }
+}
+
+#[test]
+fn compile_error_points_to_exact_line() {
+    let (_d, root) = project(&[("a.cpp", "int main(){\n  int x = 1\n  return x;\n}\n")]);
+    let b = build::build(&root, &root.join("a.cpp"), &tc()).unwrap();
+    assert!(!b.ok);
+    let d = &b.diagnostics[0];
+    assert_eq!(d.file, root.join("a.cpp"));
+    assert!(d.line == 2 || d.line == 3, "{d:?}");
+    assert!(d.hint.is_some(), "{d:?}");
+}
+
+#[test]
+fn link_error_is_reported() {
+    let (_d, root) = project(&[("a.cpp", "int f(int);\nint main(){ return f(1); }\n")]);
+    let b = build::build(&root, &root.join("a.cpp"), &tc()).unwrap();
+    assert!(!b.ok);
+    assert!(b.diagnostics[0].hint.as_ref().unwrap().contains("f(int)"), "{:?}\n{}", b.diagnostics, b.output);
+}
+
+#[test]
+fn asks_which_main_when_ambiguous() {
+    let (_d, root) = project(&[("a/a.cpp", "int main(){}"), ("b/b.cpp", "int main(){}"), ("c/c.cpp", "int f(){return 1;}")]);
+    let err = build::plan(&root, &root.join("c").join("c.cpp")).unwrap_err();
+    assert!(err.contains("여러 개"));
+}
+
+#[test]
+fn infinite_output_can_be_stopped() {
+    let (_d, root) = project(&[("a.cpp", "#include <cstdio>\nint main(){ for(;;) puts(\"spam\"); }")]);
+    let b = build::build(&root, &root.join("a.cpp"), &tc()).unwrap();
+    assert!(b.ok, "{}", b.output);
+    let (tx, rx) = mpsc::channel();
+    // ack를 보내지 않으면 출력이 한도에서 멈춰야 해요.
+    let s = run::start(&b.launch, &[], 80, 24, move |e| {
+        let _ = tx.send(e);
+    })
+    .unwrap();
+    if cfg!(windows) {
+        s.write(b"\x1b[1;1R");
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    let started = std::time::Instant::now();
+    s.stop();
+    assert!(started.elapsed() < Duration::from_secs(4));
+    let mut total = 0;
+    let mut exited = false;
+    for e in rx.try_iter() {
+        match e {
+            run::Event::Output(d) => total += d.len(),
+            run::Event::Exit(_) => exited = true,
+        }
+    }
+    assert!(exited);
+    assert!(total > 0 && total < 1024 * 1024, "{total}");
+}
+
+#[test]
+fn files_roundtrip_and_cp949() {
+    let (_d, root) = project(&[]);
+    let p = root.join("문제1.cpp");
+    files::write(&p, "// 안녕".as_bytes()).unwrap();
+    files::write(&p, "// 다시".as_bytes()).unwrap();
+    assert_eq!(files::read(&p).unwrap().text, "// 다시");
+    std::fs::write(&p, b"// \xb0\xa1").unwrap();
+    let f = files::read(&p).unwrap();
+    assert!(f.converted && f.text == "// 가");
+    assert_eq!(files::all_files(&root), [p], "임시 파일이 남으면 안 돼요");
+}
+
+#[cfg(unix)]
+#[test]
+fn installs_toolchain_from_archive() {
+    let dir = tempfile::tempdir().unwrap();
+    let pkg = dir.path().join("llvm-mingw-x/bin");
+    std::fs::create_dir_all(&pkg).unwrap();
+    std::fs::write(pkg.join("clang++"), "x").unwrap();
+    let archive = dir.path().join("a.tar.gz");
+    let st = std::process::Command::new("tar").arg("-czf").arg(&archive).arg("-C").arg(dir.path()).arg("llvm-mingw-x").status();
+    assert!(st.unwrap().success());
+    let data = dir.path().join("data");
+    let url: &'static str = format!("file://{}", archive.display()).leak();
+    toolchain::install(&data, &toolchain::Download { url, ..toolchain::COMPILER }, |_| {}).unwrap();
+    assert!(data.join("toolchain/bin/clang++").is_file());
+    assert!(!data.join("toolchain.download").exists() && !data.join("toolchain.staging").exists());
+    assert!(toolchain::install(&data, &toolchain::Download { url: "file:///nope", ..toolchain::COMPILER }, |_| {}).is_err());
+    assert!(data.join("toolchain/bin/clang++").is_file(), "실패해도 기존 컴파일러는 남아야 해요");
+}
+
+#[test]
+fn searches_all_files() {
+    let (_d, root) = project(&[("a.cpp", "int x;\n/* 한글 */ Foo food;"), ("sub/b.h", "foo("), (".build/c.cpp", "foo")]);
+    let find = |query: files::Query| {
+        let found = files::search(&root, &query).unwrap();
+        let mut at: Vec<_> =
+            found.iter().map(|m| (m.path.file_name().unwrap().to_str().unwrap().to_string(), m.line, m.start, m.end)).collect();
+        at.sort();
+        at
+    };
+    let q = |pattern: &str| files::Query { pattern: pattern.into(), ..Default::default() };
+    let at = |f: &str, l, s, e| (f.to_string(), l, s, e);
+    assert_eq!(find(q("foo")), [at("a.cpp", 1, 9, 12), at("a.cpp", 1, 13, 16), at("b.h", 0, 0, 3)]);
+    assert_eq!(find(q("foo(")), [at("b.h", 0, 0, 4)]);
+    assert_eq!(find(files::Query { is_word_match: true, is_case_sensitive: true, ..q("Foo") }), [at("a.cpp", 1, 9, 12)]);
+    assert_eq!(find(files::Query { is_reg_exp: true, ..q("fo+d") }), [at("a.cpp", 1, 13, 17)]);
+    assert!(files::search(&root, &files::Query { is_reg_exp: true, ..q("(") }).is_err());
+}
+
+#[test]
+fn picks_the_nearest_cmake_project() {
+    let (_d, root) = project(&[
+        ("CMakeLists.txt", "project(gui-test LANGUAGES CXX)"),
+        ("src/main.cpp", ""),
+        ("src/CMakeLists.txt", "# project(no)\nadd_library(x x.cpp)"),
+        ("demo/CMakeLists.txt", "cmake_minimum_required(VERSION 3.20)\nproject(demo VERSION 0.1.0 LANGUAGES CXX)"),
+        ("demo/src/main.cpp", ""),
+    ]);
+    let find = |parts: &[&str]| {
+        let mut p = root.clone();
+        p.extend(parts);
+        build::stoke_project(&root, &p)
+    };
+    assert_eq!(find(&["demo", "src", "main.cpp"]), Some(root.join("demo")));
+    assert_eq!(find(&["src", "main.cpp"]), Some(root.clone()));
+}
+
+// 아래 두 테스트는 stoke가 필요해요: cargo test -- --include-ignored
+#[test]
+#[ignore]
+fn stoke_command_works_in_terminal() {
+    let (_d, root) = project(&[]);
+    let env = toolchain::env(&data());
+    let input = format!("stoke --version{ENTER}stoke init demo{ENTER}exit{ENTER}");
+    let (out, _) = execute_in(&run::shell(&root), &env, &input);
+    assert!(out.contains("stoke 1."), "{out}");
+    assert!(root.join("demo").join("CMakeLists.txt").is_file(), "{out}");
+}
+
+#[test]
+#[ignore]
+fn stoke_project_builds_with_f5() {
+    let (_d, root) = project(&[]);
+    let env = toolchain::env(&data());
+    let (program, args) = if cfg!(windows) { ("cmd.exe", vec!["/D", "/C", "stoke init demo"]) } else { ("stoke", vec!["init", "demo"]) };
+    let init = std::process::Command::new(program)
+        .args(args)
+        .current_dir(&root)
+        .envs(env.iter().map(|(k, v)| (k, v)))
+        .output()
+        .unwrap();
+    assert!(init.status.success(), "{init:?}");
+
+    let mut main = root.clone();
+    main.extend(["demo", "src", "main.cpp"]);
+    let demo = build::stoke_project(&root, &main).unwrap();
+    assert_eq!(demo, root.join("demo"));
+
+    std::fs::write(&main, "#include <iostream>\nint main() { std::cout << \"안녕 stoke\" << std::endl; return 3; }\n").unwrap();
+    let b = build::build_with_stoke(&demo, &env).unwrap();
+    assert!(b.ok, "{}", b.output);
+    let (out, code) = execute_in(&b.launch, &env, "");
+    assert_eq!(code, 3, "{out}");
+    if !cfg!(windows) {
+        assert!(out.contains("안녕 stoke"), "{out}");
+    }
+
+    std::fs::write(&main, "int main() {\n  return x;\n}\n").unwrap();
+    let b = build::build_with_stoke(&demo, &env).unwrap();
+    assert!(!b.ok);
+    let d = b.diagnostics.first().unwrap_or_else(|| panic!("{}", b.output));
+    assert_eq!((d.file.clone(), d.line), (main, 2), "{}", b.output);
+}
+
+/// lldb-dap이 있어야 해요: COMFYC_LLDB_DAP=<경로> cargo test -- --ignored debugger
+#[test]
+#[ignore]
+fn debugger_stops_at_breakpoint_and_reads_input() {
+    use ide_core::debug;
+    use serde_json::{json, Value};
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let source = "#include <iostream>\n#include <string>\nint main() {\n  std::string name;\n  std::getline(std::cin, name);\n  std::cout << name << std::endl;\n  return 0;\n}\n";
+    let (_d, root) = project(&[("main.cpp", source)]);
+    let main = root.join("main.cpp");
+    let built = build::build(&root, &main, &toolchain::find(&data()).unwrap()).unwrap();
+    assert!(built.ok, "{}", built.output);
+
+    let (tx, rx) = mpsc::channel();
+    let dap = debug::find(&data()).expect("lldb-dap");
+    let adapter = debug::Adapter::start(&dap, &[], move |e| {
+        let _ = tx.send(match e {
+            debug::Event::Message(m) => serde_json::from_str::<Value>(&m).unwrap(),
+            debug::Event::Closed(e) => json!({ "closed": e }),
+        });
+    })
+    .unwrap();
+    let mut seq = 0;
+    let mut request = |command: &str, arguments: Value| {
+        seq += 1;
+        adapter.send(&json!({ "seq": seq, "type": "request", "command": command, "arguments": arguments }).to_string()).unwrap();
+    };
+    let next = |wanted: &str| loop {
+        let m = rx.recv_timeout(Duration::from_secs(20)).unwrap_or_else(|_| panic!("{wanted}이(가) 오지 않았어요"));
+        eprintln!("{}", m.to_string().chars().take(300).collect::<String>());
+        assert!(m.get("closed").is_none(), "{m}");
+        assert!(m["success"] != false, "{m}");
+        if m["command"] == wanted || m["event"] == wanted {
+            return m;
+        }
+    };
+
+    request("initialize", json!({ "adapterID": "comfyc", "supportsRunInTerminalRequest": true, "linesStartAt1": true, "columnsStartAt1": true, "pathFormat": "path" }));
+    next("initialize");
+    request("launch", json!({ "program": built.launch.program, "cwd": root, "runInTerminal": true }));
+    let run = next("runInTerminal");
+    let args: Vec<String> = serde_json::from_value(run["arguments"]["args"].clone()).unwrap();
+    let launch = debug::terminal_launch(&args, &root).unwrap();
+    let (out_tx, out) = mpsc::channel();
+    let terminal = run::start(&launch, &[], 80, 24, move |e| {
+        let _ = out_tx.send(match e {
+            run::Event::Output(data) => String::from_utf8_lossy(&data).into_owned(),
+            run::Event::Exit(code) => format!("[exit {code}]"),
+        });
+    })
+    .unwrap();
+    if cfg!(windows) {
+        terminal.write(b"\x1b[1;1R");
+    }
+    adapter.send(&json!({ "seq": 100, "type": "response", "request_seq": run["seq"], "command": "runInTerminal", "success": true, "body": {} }).to_string()).unwrap();
+    next("initialized");
+    request("setBreakpoints", json!({ "source": { "path": main }, "breakpoints": [{ "line": 6 }] }));
+    next("setBreakpoints");
+    request("configurationDone", json!({}));
+    terminal.write(format!("홍길동{ENTER}").as_bytes());
+    let stopped = next("stopped");
+    request("stackTrace", json!({ "threadId": stopped["body"]["threadId"], "levels": 1 }));
+    let frame = next("stackTrace")["body"]["stackFrames"][0].clone();
+    assert_eq!(frame["line"], 6, "{frame}");
+    request("scopes", json!({ "frameId": frame["id"] }));
+    let locals = next("scopes")["body"]["scopes"][0]["variablesReference"].clone();
+    request("variables", json!({ "variablesReference": locals }));
+    assert!(next("variables").to_string().contains("홍길동"));
+    request("continue", json!({ "threadId": stopped["body"]["threadId"] }));
+    next("terminated");
+    adapter.stop();
+    let mut text = String::new();
+    while !text.contains("[exit") {
+        text += &out.recv_timeout(Duration::from_secs(10)).unwrap();
+    }
+    assert!(text.contains("[exit 0]"), "{text}");
+}

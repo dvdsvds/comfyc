@@ -1,0 +1,105 @@
+// 설치 파일로 설치한 앱을 켜서 사람이 하듯이 눌러봐요. 화면은 e2e/out 에 남아요.
+import { chromium } from "playwright-core";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const out = resolve("e2e/out");
+mkdirSync(out, { recursive: true });
+const nsis = resolve("target/release/bundle/nsis");
+const setup = join(nsis, readdirSync(nsis).find((f) => f.endsWith("-setup.exe")));
+const app = join(process.env.LOCALAPPDATA, "ComfyC", "comfyc.exe");
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const pids = () =>
+  execFileSync("tasklist", ["/FI", "IMAGENAME eq comfyc.exe", "/FO", "CSV", "/NH"], { encoding: "utf8" })
+    .split("\n").filter((l) => l.startsWith('"comfyc')).map((l) => l.split('","')[1]);
+
+// 지금 버전보다 높은 가짜 릴리스예요. 내용은 방금 만든 설치 파일이에요.
+const release = join(out, "release.json");
+writeFileSync(release, JSON.stringify({
+  tag_name: "v99.0.0",
+  assets: [{
+    name: "ComfyC-setup.exe",
+    browser_download_url: pathToFileURL(setup).href,
+    digest: `sha256:${createHash("sha256").update(readFileSync(setup)).digest("hex")}`,
+  }],
+}));
+
+console.log("설치:", setup);
+execFileSync(setup, ["/S"]);
+if (!existsSync(app)) throw new Error(`설치되지 않았어요: ${app}`);
+
+spawn(app, {
+  detached: true,
+  stdio: "ignore",
+  env: {
+    ...process.env,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222",
+    COMFYC_RELEASE_URL: pathToFileURL(release).href,
+  },
+}).unref();
+
+let browser;
+for (let i = 0; !browser; i++) {
+  await wait(1000);
+  browser = await chromium.connectOverCDP("http://127.0.0.1:9222").catch((e) => { if (i > 60) throw e; });
+}
+const page = browser.contexts()[0].pages()[0];
+page.setDefaultTimeout(60_000);
+page.on("console", (m) => m.type() === "error" && console.log("[화면]", m.text().slice(0, 300)));
+let n = 0;
+const shot = (name) => page.screenshot({ path: join(out, `${++n}-${name}.png`) });
+const step = async (name, work) => {
+  console.log("•", name);
+  try { await work(); } catch (e) { await shot("실패").catch(() => {}); throw e; }
+  await shot(name.replaceAll(" ", "-"));
+};
+
+await step("화면이 뜨고 예제가 열려요", () => page.locator(".view-line", { hasText: "getline" }).waitFor());
+await step("예전 폴더의 컴파일러를 이어서 써요", async () => {
+  if (!existsSync(join(process.env.LOCALAPPDATA, "io.comfyc.app", "toolchain"))) throw new Error("옮겨지지 않았어요");
+});
+await step("업데이트를 알려줘요", () => page.getByText("새 버전 99.0.0").first().waitFor());
+await step("중단점에서 멈춰요", async () => {
+  await page.locator(".view-line", { hasText: "안녕하세요" }).click();
+  await page.keyboard.press("F9");
+  await page.keyboard.press("F5");
+  await page.locator(".debug-toolbar").waitFor();
+  await wait(8000);
+  await page.keyboard.insertText("홍길동");
+  await page.keyboard.press("Enter");
+  await page.locator(".debug-top-stack-frame-line").first().waitFor();
+});
+await step("변수 값이 보여요", () => page.locator(".debug-variables", { hasText: "홍길동" }).waitFor());
+await step("끝까지 실행돼요", async () => {
+  await page.keyboard.press("F10");
+  await wait(2000);
+  await page.keyboard.press("F5");
+  await page.locator(".debug-toolbar").waitFor({ state: "hidden" });
+  await wait(1000);
+});
+await step("터미널이 PowerShell이에요", async () => {
+  await page.keyboard.press("Control+Shift+Backquote");
+  await wait(8000);
+  await page.keyboard.type("stoke --version");
+  await page.keyboard.press("Enter");
+  await wait(5000);
+});
+await step("닫기 버튼에 색이 나와요", async () => {
+  await page.locator("#win-close").hover();
+  await wait(300);
+});
+
+console.log("• 업데이트하면 다시 켜져요");
+const before = pids();
+await page.locator(".notifications-toasts, .notifications-center").getByText("업데이트", { exact: true }).last().click();
+for (let i = 0; ; i++) {
+  await wait(1000);
+  const now = pids();
+  if (now.length && !now.some((p) => before.includes(p))) break;
+  if (i > 120) throw new Error(`다시 켜지지 않았어요 (전: ${before}, 지금: ${now})`);
+}
+console.log("모두 통과했어요");
+process.exit(0);

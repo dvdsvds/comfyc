@@ -1,0 +1,17 @@
+/* 화면은 VS Code 코드가 그려요. 여기에는 Windows 창 버튼만 있어요. */
+html, body { height: 100%; margin: 0; overflow: hidden; background: #181818; }
+#workbench { height: 100vh; }
+#window-controls { position: fixed; top: 0; right: 0; z-index: 3000; display: flex; height: 34px; color: #cccccc; }
+/* 창 끌기 영역에서 빼야 Windows가 마우스를 가로채지 않아서 호버와 클릭이 바로 돼요. */
+#window-controls,
+.monaco-workbench .part.titlebar .menubar,
+.monaco-workbench .part.titlebar > .titlebar-container > .titlebar-right .monaco-toolbar { -webkit-app-region: no-drag; app-region: no-drag; }
+#window-controls button { width: 46px; height: 100%; padding: 0; border: 0; background: none; color: inherit; display: grid; place-items: center; }
+#window-controls button:hover { background: #ffffff1a; }
+#window-controls #win-close:hover { background: #c42b1c; color: #fff; }
+#window-controls svg { width: 10px; height: 10px; fill: none; stroke: currentColor; }
+.monaco-workbench .part.titlebar > .titlebar-container > .titlebar-right { padding-right: 138px; }
+.vs #window-controls, body.light #window-controls { color: #333; }
+.monaco-workbench .part.titlebar > .titlebar-container > .titlebar-left > .window-appicon { display: block !important; background: none !important; width: 35px; height: 100%; flex-shrink: 0; }
+/* 브라우저판 VS Code에만 있는 자판 배열 표시예요. 설치판에는 없어요. */
+#status\.workbench\.keyboardLayout { display: none !important; }
