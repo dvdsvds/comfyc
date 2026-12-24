@@ -110,3 +110,9 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #121716; }
 ::-webkit-scrollbar-thumb { background: var(--vscode-scrollbarSlider-background); }
 ::-webkit-scrollbar-thumb:hover { background: var(--vscode-scrollbarSlider-hoverBackground); }
 ::-webkit-scrollbar-thumb:active { background: var(--vscode-scrollbarSlider-activeBackground); }
+
+.monaco-menu-container > .monaco-scrollable-element {
+  background-color: color-mix(in srgb, var(--vscode-menu-background) 86%, transparent) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+}
