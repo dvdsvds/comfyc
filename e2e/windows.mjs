@@ -88,12 +88,66 @@ const step = async (name, work) => {
   await shot(name.replaceAll(" ", "-"));
 };
 
+// 가만히 둔 동안 프로세스별 CPU와 화면이 하는 일을 재요.
+const processes = () => {
+  const text = powershell("$c=@{}; Get-CimInstance Win32_Process | ? Name -match '^(comfyc|msedgewebview2|clangd|powershell|pwsh|git|conhost)\\.exe$' | % { $c[[int]$_.ProcessId]=$_.CommandLine }; Get-Process -Id @($c.Keys) -ErrorAction SilentlyContinue | % { $t = if ($c[$_.Id] -match '--type=([\\w-]+)') { $matches[1] } else { '' }; \"$($_.Id)|$($_.ProcessName)|$t|$($_.TotalProcessorTime.TotalSeconds)\" }");
+  const all = new Map();
+  for (const line of text.split(/\r?\n/)) {
+    const [id, name, type, seconds] = line.trim().split("|");
+    if (seconds) all.set(id, { name: type ? `${name}(${type})` : name, seconds: Number(seconds) });
+  }
+  return all;
+};
+const idle = async (label, seconds = 20) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable");
+  await cdp.send("Profiler.enable");
+  await cdp.send("Profiler.setSamplingInterval", { interval: 1000 });
+  await wait(3000);
+  const metrics = async () => Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
+  const first = processes();
+  const m1 = await metrics();
+  await cdp.send("Profiler.start");
+  const started = Date.now();
+  await wait(seconds * 1000);
+  const { profile } = await cdp.send("Profiler.stop");
+  const elapsed = (Date.now() - started) / 1000;
+  const m2 = await metrics();
+  const second = processes();
+  const cores = Number(powershell("(Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors")) || 1;
+  const rows = [...second].map(([id, p]) => ({ ...p, id, used: p.seconds - (first.get(id)?.seconds ?? p.seconds) })).sort((a, b) => b.used - a.used);
+  const total = rows.reduce((s, r) => s + r.used, 0);
+  console.log(`IDLE ${label}: 전체 ${(total / elapsed / cores * 100).toFixed(1)}% (코어 ${cores}개, ${elapsed.toFixed(0)}초)`);
+  for (const r of rows.slice(0, 10)) console.log(`IDLE   ${r.name} ${r.id}: ${(r.used / elapsed / cores * 100).toFixed(1)}%`);
+  const d = (k) => (m2[k] ?? 0) - (m1[k] ?? 0);
+  console.log(`IDLE   화면: 스크립트 ${d("ScriptDuration").toFixed(2)}s, 스타일 ${d("RecalcStyleDuration").toFixed(2)}s/${d("RecalcStyleCount")}회, 배치 ${d("LayoutDuration").toFixed(2)}s/${d("LayoutCount")}회, 작업 ${d("TaskDuration").toFixed(2)}s`);
+  const self = new Map();
+  const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+  profile.samples.forEach((id, i) => {
+    const f = byId.get(id).callFrame;
+    const key = `${f.functionName || "(익명)"} ${f.url.split("/").pop()}:${f.lineNumber + 1}`;
+    self.set(key, (self.get(key) ?? 0) + (profile.timeDeltas[i] ?? 0));
+  });
+  for (const [k, us] of [...self].sort((a, b) => b[1] - a[1]).slice(0, 15)) console.log(`IDLE   js ${(us / 1000).toFixed(0)}ms ${k}`);
+  const running = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").map((a) => {
+    const t = a.effect?.target;
+    const name = a.animationName ?? a.transitionProperty ?? a.constructor.name;
+    return `${name} @ ${t?.tagName?.toLowerCase()}.${String(t?.className?.baseVal ?? t?.className ?? "").split(" ").slice(0, 4).join(".")} (${t?.checkVisibility?.() ? "보임" : "숨김"})`;
+  }));
+  console.log(`IDLE   움직이는 애니메이션 ${running.length}개`);
+  for (const r of [...new Set(running)].slice(0, 20)) console.log(`IDLE     ${r}`);
+  console.log(`IDLE   창 포커스: ${await page.evaluate(() => document.hasFocus())}`);
+  await cdp.detach();
+  return total / elapsed / cores * 100;
+};
+
 await step("화면이 뜨고 예제가 열려요", () => page.locator(".view-line", { hasText: "getline" }).waitFor());
 await step("예전 폴더를 이어서 써요", async () => {
   if (!existsSync(join(process.env.LOCALAPPDATA, "io.comfyc.app", "marker"))) throw new Error("옮겨지지 않았어요");
 });
 await step("컴파일러를 내려받아요", () => page.getByText("개발 환경 설치 완료").first().waitFor({ timeout: 600_000 }));
 await step("업데이트를 알려줘요", () => page.getByText("새 버전 99.0.0").first().waitFor());
+await idle("예제를 연 뒤");
 await step("중단점에서 멈춰요", async () => {
   await page.locator(".view-line", { hasText: "안녕하세요" }).click();
   await page.keyboard.press("F9");
@@ -119,6 +173,7 @@ await step("터미널이 PowerShell이에요", async () => {
   await page.keyboard.press("Enter");
   await wait(5000);
 });
+await idle("터미널을 연 뒤");
 await step("새 터미널에 안내 문구가 없어요", async () => {
   if (await page.locator(".terminal-initial-hint").count()) throw new Error("안내 문구가 보여요");
 });
@@ -268,6 +323,7 @@ await step("이미 있는 폴더를 알려줘요", async () => {
   await page.locator(".comfyc-new .error", { hasText: "이미 있습니다" }).waitFor();
 });
 
+await idle("모든 테스트 뒤");
 console.log("• 업데이트하면 다시 켜져요");
 const before = pids();
 await page.keyboard.press("F1");
