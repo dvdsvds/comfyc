@@ -216,8 +216,20 @@ await step("fmt를 쓰고 F5로 실행해요", async () => {
   writeFileSync(join(place, "fmtdemo", "src", "main.cpp"), '#include <fmt/core.h>\nint main() {\n  fmt::print("fmt {}\\n", 12);\n}\n');
   await page.locator(".view-line", { hasText: "fmt::print" }).waitFor();
   await page.locator(".view-line", { hasText: "fmt::print" }).click();
-  await wait(5000);
-  if (await page.locator(".squiggly-error").count()) throw new Error("fmt 헤더를 찾지 못했어요");
+  let errors = 1;
+  for (let i = 0; i < 60 && (errors = await page.locator(".squiggly-error").count()); i++) await wait(1000);
+  if (errors) {
+    const project = join(place, "fmtdemo");
+    const db = join(project, ".stoke", "build", "debug", "compile_commands.json");
+    console.log("compile_commands.json:", existsSync(db), existsSync(db) ? readFileSync(db, "utf8").slice(0, 3000) : "");
+    const options = { cppStandard: "c++20", cStandard: "gnu17", warnings: "extra", optimization: "O0", compilerOptions: "", linkerOptions: "" };
+    const commands = await page.evaluate(([root, active, options]) => window.__TAURI_INTERNALS__.invoke("language_commands", { root, active, options }).catch(String), [project, join(project, "src", "main.cpp"), options]);
+    console.log("language_commands:", JSON.stringify(commands).slice(0, 3000));
+    await page.keyboard.press("Control+Shift+M");
+    await wait(1000);
+    console.log("problems:", (await page.locator(".markers-panel").innerText().catch(String)).slice(0, 2000));
+    throw new Error("fmt 헤더를 찾지 못했어요");
+  }
   await page.keyboard.press("F5");
   await page.getByText("fmtdemo 빌드 완료", { exact: false }).first().waitFor({ timeout: 300_000 });
   await wait(3000);
