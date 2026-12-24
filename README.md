@@ -16,6 +16,7 @@
 | 코드 서식 | `Shift+Alt+F` |
 | 설정 | `Ctrl+,`. C/C++ 표준, 경고, 최적화, 컴파일 옵션, 편집기, 색 테마 |
 | 소스 제어 | `Ctrl+Shift+G`. Git 커밋, 푸시, 비교, 브랜치 전환 |
+| 새 프로젝트 | 파일 > 새 프로젝트. 이름, 위치, C++ 표준을 지정하고 stoke 라이브러리를 검색하여 추가 |
 | 통합 터미널 | `stoke init`, `stoke add` 등 stoke 명령 지원 |
 
 ## 빌드 방식
@@ -37,6 +38,7 @@
 | `app/src/fs.rs` | 화면이 쓰는 파일 읽기/쓰기, 감시, 검색 |
 | `ui/src/workbench.ts` | VS Code 화면 띄우기, 기본 설정, 폴더 열기, 창 버튼 |
 | `ui/src/settings.ts` | 설정 화면 |
+| `core/src/project.rs`, `ui/src/newproject.ts` | 새 프로젝트 화면 (stoke init, stoke add, 라이브러리 목록과 버전) |
 | `ui/src/look/` | 색 테마(`theme.ts`), 파일 아이콘(`icons.ts`), 코드 색상 규칙과 코드 조각(`languages.ts`) |
 | `core/src/debug.rs` | 디버거(lldb-dap) 실행과 메시지 전달 |
 | `ui/src/debug.ts` | VS Code 디버그 화면을 디버거에 연결 |

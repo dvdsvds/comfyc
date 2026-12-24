@@ -322,7 +322,7 @@ fn picks_the_nearest_cmake_project() {
     assert_eq!(find(&["src", "main.cpp"]), Some(root.clone()));
 }
 
-// 아래 두 테스트는 stoke가 필요해요: cargo test -- --include-ignored
+// 아래 세 테스트는 stoke가 필요해요: cargo test -- --include-ignored
 #[test]
 #[ignore]
 fn stoke_command_works_in_terminal() {
@@ -368,6 +368,46 @@ fn stoke_project_builds_with_f5() {
     let d = b.diagnostics.first().unwrap_or_else(|| panic!("{}", b.output));
     // Windows는 같은 폴더를 RUNNER~1 같은 짧은 이름으로도 적어서, 실제 파일로 비교해요.
     assert_eq!((d.file.canonicalize().unwrap(), d.line), (main.canonicalize().unwrap(), 2), "{}", b.output);
+}
+
+#[test]
+#[ignore]
+fn new_project_with_library_builds_and_runs() {
+    use ide_core::project::{self, Library};
+    let (_d, root) = project(&[]);
+    let env = toolchain::env(&data());
+    let location = root.join("새 위치");
+    let fmt = Library { repo: "fmtlib/fmt".into(), tag: "12.1.0".into(), target: None };
+    let steps = std::sync::Mutex::new(Vec::new());
+    let demo = project::create(&location, "demo", "c++17", &[fmt.clone()], &env, &|m| steps.lock().unwrap().push(m)).unwrap();
+    assert_eq!(demo, location.join("demo"));
+    assert!(steps.lock().unwrap().iter().any(|m| m.starts_with("fmtlib/fmt 다운로드 중")), "{:?}", steps.lock().unwrap());
+    let cmake = std::fs::read_to_string(demo.join("CMakeLists.txt")).unwrap();
+    assert!(cmake.contains("stoke_add_package(fmtlib/fmt 12.1.0)") && cmake.contains("CMAKE_CXX_STANDARD 17"), "{cmake}");
+
+    let mut main = demo.clone();
+    main.extend(["src", "main.cpp"]);
+    std::fs::write(&main, "#include <fmt/core.h>\nint main() { fmt::print(\"fmt {}\\n\", 12); return 3; }\n").unwrap();
+    let list = ide_core::language::commands(&data(), &root, &main, &tc(), &Default::default()).unwrap();
+    assert!(list[0].args.iter().any(|a| a.contains("fmtlib") && a.ends_with("include")), "{:?}", list[0].args);
+    let b = build::build_with_stoke(&demo, &env).unwrap();
+    assert!(b.ok, "{}", b.output);
+    let (out, code) = execute_in(&b.launch, &env, "");
+    assert_eq!(code, 3, "{out}");
+    assert!(out.contains("fmt 12"), "{out}");
+
+    let again = project::create(&location, "demo", "c++20", &[], &env, &|_| {}).unwrap_err();
+    assert!(again.message.contains("이미 있습니다"), "{again:?}");
+    assert!(project::create(&location, "데모", "c++20", &[], &env, &|_| {}).unwrap_err().message.contains("영문자로 시작"));
+
+    assert!(project::tags("fmtlib/fmt", &env).unwrap().contains(&"12.1.0".to_string()));
+    let missing = project::tags("dvdsvds/no-such-repo-for-comfyc", &env).unwrap_err();
+    assert!(missing.contains("찾을 수 없습니다"), "{missing}");
+
+    let wrong = Library { tag: "99.99".into(), ..fmt };
+    let failed = project::create(&location, "broken", "c++20", &[wrong], &env, &|_| {}).unwrap_err();
+    assert!(failed.message.contains("99.99 버전이 없습니다"), "{failed:?}");
+    assert!(!location.join("broken").exists(), "실패하면 만든 폴더를 지워야 해요");
 }
 
 /// lldb-dap이 있어야 해요: COMFYC_LLDB_DAP=<경로> cargo test -- --ignored debugger

@@ -177,6 +177,59 @@ await step("닫기 버튼에 색이 나와요", async () => {
   await wait(300);
 });
 
+const place = join(process.env.TEMP, "새 위치 테스트");
+const openNewProject = async () => {
+  await page.keyboard.press("F1");
+  await page.keyboard.type("ComfyC: 새 프로젝트");
+  await wait(1500);
+  await page.keyboard.press("Enter");
+  await page.locator(".comfyc-new").waitFor();
+};
+await step("새 프로젝트 화면이 열려요", async () => {
+  await openNewProject();
+  await page.locator("#new-name").fill("1번");
+  await page.locator(".comfyc-new").getByText("사용할 수 없는 이름입니다", { exact: false }).waitFor();
+  await page.locator("#new-name").fill("fmtdemo");
+  await page.locator("#new-location").fill(place);
+  await page.locator(".comfyc-new .result[data-repo='fmtlib/fmt']").waitFor();
+});
+await step("없는 리포지토리를 알려줘요", async () => {
+  await page.locator("#new-search").fill("dvdsvds/no-such-repo-for-comfyc");
+  await page.keyboard.press("Enter");
+  await page.locator(".comfyc-new .picker").getByText("리포지토리를 찾을 수 없습니다", { exact: false }).waitFor();
+  await page.locator(".comfyc-new .picker").getByText("취소", { exact: true }).click();
+});
+await step("fmt를 추가해요", async () => {
+  await page.locator("#new-search").fill("fmt");
+  await page.locator(".comfyc-new .result[data-repo='fmtlib/fmt']").click();
+  await page.locator("#new-version option[value='12.1.0']").waitFor({ state: "attached" });
+  await page.locator("#new-version").selectOption("12.1.0");
+  await page.locator(".comfyc-new .picker").getByText("추가", { exact: true }).click();
+  await page.locator(".comfyc-new .library[data-repo='fmtlib/fmt']").waitFor();
+});
+await step("프로젝트를 만들고 폴더를 열어요", async () => {
+  await page.locator(".comfyc-new").getByText("프로젝트 생성", { exact: true }).click();
+  await page.locator(".view-line", { hasText: "Hello from stoke" }).waitFor({ timeout: 300_000 });
+  if (!readFileSync(join(place, "fmtdemo", "CMakeLists.txt"), "utf8").includes("stoke_add_package(fmtlib/fmt 12.1.0)")) throw new Error("fmt가 추가되지 않았어요");
+});
+await step("fmt를 쓰고 F5로 실행해요", async () => {
+  writeFileSync(join(place, "fmtdemo", "src", "main.cpp"), '#include <fmt/core.h>\nint main() {\n  fmt::print("fmt {}\\n", 12);\n}\n');
+  await page.locator(".view-line", { hasText: "fmt::print" }).waitFor();
+  await page.locator(".view-line", { hasText: "fmt::print" }).click();
+  await wait(5000);
+  if (await page.locator(".squiggly-error").count()) throw new Error("fmt 헤더를 찾지 못했어요");
+  await page.keyboard.press("F5");
+  await page.getByText("fmtdemo 빌드 완료", { exact: false }).first().waitFor({ timeout: 300_000 });
+  await wait(3000);
+});
+await step("이미 있는 폴더를 알려줘요", async () => {
+  await openNewProject();
+  if ((await page.locator("#new-location").inputValue()) !== place) throw new Error("마지막 위치를 기억하지 못했어요");
+  await page.locator("#new-name").fill("fmtdemo");
+  await page.locator(".comfyc-new").getByText("프로젝트 생성", { exact: true }).click();
+  await page.locator(".comfyc-new .error", { hasText: "이미 있습니다" }).waitFor();
+});
+
 console.log("• 업데이트하면 다시 켜져요");
 const before = pids();
 await page.keyboard.press("F1");

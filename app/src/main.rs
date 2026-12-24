@@ -2,7 +2,7 @@
 
 mod fs;
 
-use ide_core::{build, debug, files, git as git_tool, language, run, toolchain, update};
+use ide_core::{build, debug, files, git as git_tool, language, project, run, toolchain, update};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -35,6 +35,51 @@ pub(crate) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Res<T> + Sen
 fn default_workspace(app: AppHandle) -> Res<PathBuf> {
     let base = app.path().document_dir().or_else(|_| app.path().home_dir()).map_err(|e| e.to_string())?;
     files::default_workspace(&base)
+}
+
+#[tauri::command]
+fn project_location(app: AppHandle) -> Res<PathBuf> {
+    let base = app.path().document_dir().or_else(|_| app.path().home_dir()).map_err(|e| e.to_string())?;
+    Ok(base.join("ComfyC"))
+}
+
+#[tauri::command]
+async fn project_catalog(app: AppHandle) -> Res<Vec<project::Entry>> {
+    let dir = data_dir(&app)?;
+    blocking(move || project::catalog(&dir)).await
+}
+
+fn need_git(dir: &std::path::Path) -> Res<()> {
+    if toolchain::git_ready(dir) { Ok(()) } else { Err("Git 설치가 완료되지 않았습니다. 개발 환경 설치가 완료된 후 다시 시도하세요.".into()) }
+}
+
+#[tauri::command]
+async fn project_tags(app: AppHandle, repo: String) -> Res<Vec<String>> {
+    let dir = data_dir(&app)?;
+    need_git(&dir)?;
+    blocking(move || project::tags(&repo, &toolchain::env(&dir))).await
+}
+
+#[tauri::command]
+async fn project_create(
+    app: AppHandle,
+    location: PathBuf,
+    name: String,
+    standard: String,
+    libraries: Vec<project::Library>,
+    progress: Channel<String>,
+) -> Result<PathBuf, project::Failure> {
+    let dir = data_dir(&app)?;
+    if !libraries.is_empty() {
+        need_git(&dir)?;
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        project::create(&location, &name, &standard, &libraries, &toolchain::env(&dir), &|m| {
+            let _ = progress.send(m);
+        })
+    })
+    .await
+    .map_err(|e| project::Failure::from(e.to_string()))?
 }
 
 #[derive(Serialize)]
@@ -347,6 +392,10 @@ fn main() {
             fs::find_files,
             fs::search_text,
             tools_ready,
+            project_location,
+            project_catalog,
+            project_tags,
+            project_create,
             install_tool,
             update_check,
             update_install,

@@ -58,3 +58,47 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #121716; }
   .comfyc-settings .row { flex-direction: column; align-items: stretch; gap: 8px; }
   .comfyc-settings .control { justify-content: flex-end; }
 }
+
+/* ---------- 새 프로젝트 화면 (newproject.ts) ---------- */
+.comfyc-new { height: 100%; overflow-y: auto; color: var(--vscode-foreground); font-size: 13px; user-select: text; }
+.comfyc-new [hidden] { display: none !important; }
+.comfyc-new main { max-width: 720px; padding: 24px 32px 60px; }
+.comfyc-new h1 { margin: 0; font-size: 20px; font-weight: 600; }
+.comfyc-new h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; color: var(--vscode-textLink-foreground); }
+.comfyc-new h3 { margin: 18px 0 6px; font-size: 13px; font-weight: 600; }
+.comfyc-new section { padding: 18px 0; border-bottom: 1px solid var(--vscode-panel-border); }
+.comfyc-new p { margin: 4px 0 0; color: var(--vscode-descriptionForeground); line-height: 1.5; }
+.comfyc-new p.about { margin-bottom: 10px; }
+.comfyc-new p.error, .comfyc-new .error { color: var(--vscode-errorForeground); }
+.comfyc-new .field { padding: 8px 0; }
+.comfyc-new label { display: block; margin-bottom: 6px; font-weight: 600; }
+.comfyc-new .control { display: flex; gap: 8px; }
+.comfyc-new .control input { flex: 1; min-width: 0; }
+.comfyc-new .path { word-break: break-all; }
+.monaco-workbench .comfyc-new select, .comfyc-new input { box-sizing: border-box; height: 28px; padding: 0 8px; border: 1px solid var(--vscode-input-border); border-radius: 5px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); font: inherit; }
+.monaco-workbench .comfyc-new select {
+  padding-right: 24px; cursor: pointer; background-repeat: no-repeat; background-position: right 12px center, right 8px center; background-size: 5px 5px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--vscode-descriptionForeground) 50%), linear-gradient(-45deg, transparent 50%, var(--vscode-descriptionForeground) 50%);
+}
+.comfyc-new #new-standard { width: 160px; }
+.comfyc-new #new-search { width: 100%; }
+.comfyc-new input::placeholder { color: var(--vscode-input-placeholderForeground); }
+.comfyc-new button { height: 28px; padding: 0 14px; border: 1px solid transparent; border-radius: 5px; background: var(--vscode-button-background); color: var(--vscode-button-foreground); font: inherit; cursor: pointer; white-space: nowrap; }
+.comfyc-new button:hover:not([disabled]) { background: var(--vscode-button-hoverBackground); }
+.comfyc-new button.secondary { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+.comfyc-new button.secondary:hover:not([disabled]) { background: var(--vscode-button-secondaryHoverBackground); }
+.comfyc-new button[disabled], .comfyc-new select[disabled], .comfyc-new input[disabled] { opacity: .5; cursor: default; }
+.comfyc-new :is(select, input, button):focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+.comfyc-new .results { display: flex; flex-direction: column; margin-top: 6px; max-height: 164px; overflow-y: auto; }
+.comfyc-new button.result { display: flex; align-items: baseline; gap: 10px; height: auto; padding: 6px 8px; border-radius: 4px; background: none; color: var(--vscode-foreground); text-align: left; }
+.comfyc-new button.result:hover:not([disabled]) { background: var(--vscode-list-hoverBackground); }
+.comfyc-new button.result span, .comfyc-new .library span { color: var(--vscode-descriptionForeground); }
+.comfyc-new .picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding: 10px; border: 1px solid var(--vscode-panel-border); border-radius: 6px; }
+.comfyc-new .picker p.state, .comfyc-new .picker p.error { flex-basis: 100%; margin: 0; }
+.comfyc-new .picker p:empty { display: none; }
+.comfyc-new .library { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--vscode-panel-border); }
+.comfyc-new .library:last-child { border-bottom: 0; }
+.comfyc-new .library .tag { margin-left: auto; font-family: var(--monaco-monospace-font); }
+.comfyc-new footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 18px; }
+.comfyc-new footer p { margin: 0; }
+.comfyc-new footer p.error { flex-basis: 100%; white-space: pre-wrap; }

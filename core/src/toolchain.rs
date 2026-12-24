@@ -178,7 +178,7 @@ fn install_steps(
 }
 
 /// 앱과 함께 배포하는 도구(stoke, CMake, Ninja) 폴더예요.
-fn tools_dir() -> Option<PathBuf> {
+pub(crate) fn tools_dir() -> Option<PathBuf> {
     std::env::var_os("COMFYC_TOOLS")
         .map(PathBuf::from)
         .or_else(|| Some(std::env::current_exe().ok()?.parent()?.join("tools")))

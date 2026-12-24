@@ -4,6 +4,7 @@ pub mod debug;
 pub mod files;
 pub mod git;
 pub mod language;
+pub mod project;
 pub mod run;
 pub mod toolchain;
 pub mod update;
