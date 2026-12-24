@@ -102,3 +102,11 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #121716; }
 .comfyc-new footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 18px; }
 .comfyc-new footer p { margin: 0; }
 .comfyc-new footer p.error { flex-basis: 100%; white-space: pre-wrap; }
+
+/* ---------- 스크롤바: 트랙 없이 반투명 막대만 ---------- */
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; }
+::-webkit-scrollbar-thumb { background: var(--vscode-scrollbarSlider-background); }
+::-webkit-scrollbar-thumb:hover { background: var(--vscode-scrollbarSlider-hoverBackground); }
+::-webkit-scrollbar-thumb:active { background: var(--vscode-scrollbarSlider-activeBackground); }
