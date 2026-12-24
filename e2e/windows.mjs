@@ -1,6 +1,6 @@
 // 설치 파일로 설치한 앱을 켜서 사람이 하듯이 눌러봐요. 화면은 e2e/out 에 남아요.
 import { chromium } from "playwright-core";
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -105,6 +105,19 @@ const idle = async (label, seconds = 20) => {
   await cdp.send("Profiler.setSamplingInterval", { interval: 1000 });
   await wait(3000);
   const metrics = async () => Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
+  await page.evaluate(() => {
+    const ipc = window.__TAURI_INTERNALS__;
+    if (!ipc.__counted) {
+      const original = ipc.invoke.bind(ipc);
+      ipc.__counted = true;
+      ipc.invoke = async (cmd, ...rest) => {
+        const t = performance.now();
+        try { return await original(cmd, ...rest); } finally { const c = (window.__calls[cmd] ??= { n: 0, ms: 0 }); c.n++; c.ms += performance.now() - t; }
+      };
+    }
+    window.__calls = {};
+  });
+  const system = new Promise((done) => execFile("powershell", ["-NoProfile", "-Command", `(Get-Counter '\\Processor(_Total)\\% Processor Time' -SampleInterval ${seconds} -MaxSamples 1).CounterSamples.CookedValue`], (e, o) => done(e ? String(e) : o.trim())));
   const first = processes();
   const m1 = await metrics();
   await cdp.send("Profiler.start");
@@ -136,6 +149,9 @@ const idle = async (label, seconds = 20) => {
   }));
   console.log(`IDLE   움직이는 애니메이션 ${running.length}개`);
   for (const r of [...new Set(running)].slice(0, 20)) console.log(`IDLE     ${r}`);
+  console.log(`IDLE   시스템 전체 CPU: ${await system}`);
+  const calls = await page.evaluate(() => window.__calls);
+  for (const [cmd, c] of Object.entries(calls).sort((a, b) => b[1].ms - a[1].ms)) console.log(`IDLE   호출 ${cmd}: ${c.n}번, ${c.ms.toFixed(0)}ms`);
   console.log(`IDLE   창 포커스: ${await page.evaluate(() => document.hasFocus())}`);
   await cdp.detach();
   return total / elapsed / cores * 100;
@@ -324,6 +340,32 @@ await step("이미 있는 폴더를 알려줘요", async () => {
 });
 
 await idle("모든 테스트 뒤");
+
+await step("큰 저장소를 열어요", async () => {
+  const big = join(process.env.TEMP, "big");
+  execFileSync("git", ["clone", "-q", "--depth", "1", "https://github.com/libsdl-org/SDL", big]);
+  for (let d = 0; d < 100; d++) {
+    mkdirSync(join(big, "build", `d${d}`), { recursive: true });
+    for (let f = 0; f < 150; f++) writeFileSync(join(big, "build", `d${d}`, `f${f}.o`), "x");
+  }
+  for (const untracked of ["normal", "all"]) {
+    const t = Date.now();
+    const status = execFileSync("git", ["-c", "core.quotepath=false", "status", "--porcelain=v1", "-z", "-b", `--untracked-files=${untracked}`], { cwd: big, maxBuffer: 1 << 28 });
+    console.log(`IDLE git status --untracked-files=${untracked}: ${Date.now() - t}ms, ${status.length}바이트`);
+  }
+  await page.evaluate((root) => { localStorage.setItem("root", root); location.reload(); }, big);
+  await page.waitForLoadState("domcontentloaded");
+  await page.locator(".monaco-workbench").waitFor();
+  await wait(5000);
+  await page.keyboard.press("Control+P");
+  await page.keyboard.type("SDL_hints.c");
+  await wait(2000);
+  await page.keyboard.press("Enter");
+  await page.locator(".view-line", { hasText: "SDL_" }).first().waitFor();
+  await page.locator(".view-line", { hasText: "SDL_" }).first().click();
+  await wait(30000);
+});
+await idle("큰 저장소를 연 뒤");
 console.log("• 업데이트하면 다시 켜져요");
 const before = pids();
 await page.keyboard.press("F1");
