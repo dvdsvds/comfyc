@@ -391,7 +391,7 @@ fn new_project_with_library_builds_and_runs() {
     let mut main = demo.clone();
     main.extend(["src", "main.cpp"]);
     std::fs::write(&main, "#include <fmt/core.h>\nint main() { fmt::print(\"fmt {}\\n\", 12); return 3; }\n").unwrap();
-    let list = ide_core::language::commands(&data(), &root, &main, &tc(), &Default::default()).unwrap();
+    let list = ide_core::language::commands(&data(), &demo, &main, &tc(), &Default::default()).unwrap();
     assert!(list[0].args.iter().any(|a| a.contains("fmtlib") && a.ends_with("include")), "{:?}", list[0].args);
     let b = build::build_with_stoke(&demo, &env).unwrap();
     assert!(b.ok, "{}", b.output);

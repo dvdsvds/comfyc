@@ -232,7 +232,7 @@ await step("fmt를 쓰고 F5로 실행해요", async () => {
     console.log("language_commands:", JSON.stringify(commands).slice(0, 3000));
     await page.keyboard.press("Control+Shift+M");
     await wait(1000);
-    console.log("problems:", (await page.locator(".markers-panel").innerText().catch(String)).slice(0, 2000));
+    console.log("problems:", JSON.stringify(await page.locator(".markers-panel [role=treeitem]").evaluateAll((rows) => rows.map((r) => r.getAttribute("aria-label"))).catch(String)).slice(0, 2000));
     throw new Error("fmt 헤더를 찾지 못했어요");
   }
 });

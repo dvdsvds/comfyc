@@ -75,7 +75,9 @@ export async function startLanguage(root: string, onDiagnostics: (uri: vscode.Ur
       const text = JSON.stringify([cwd, args]);
       if (known.get(file) === text) continue;
       known.set(file, text);
-      changes[file] = { workingDirectory: cwd, compilationCommand: args };
+      for (const key of new Set([file, file.replace(/^[a-z]:/i, (d) => d.toLowerCase()), file.replace(/^[a-z]:/i, (d) => d.toUpperCase())])) {
+        changes[key] = { workingDirectory: cwd, compilationCommand: args };
+      }
     }
     if (Object.keys(changes).length === 0) return;
     await client.sendNotification("workspace/didChangeConfiguration", { settings: { compilationDatabaseChanges: changes } });
