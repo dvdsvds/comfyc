@@ -104,8 +104,7 @@ const config = () => vscode.workspace.getConfiguration();
 function control(item: Setting, save: (value: Value) => void): { node: HTMLElement; show: (value: Value) => void } {
   const id = `setting-${item.key}`;
   if (item.type === "toggle") {
-    const box = el("input", { id, type: "checkbox", onchange: () => save(box.checked) });
-    box.setAttribute("role", "switch");
+    const box = el("input", { id, type: "checkbox", className: "codicon", onchange: () => save(box.checked) });
     return { node: box, show: (v) => { box.checked = !!v; } };
   }
   if (item.type === "choice") {
@@ -142,14 +141,16 @@ function render() {
     if (about) section.append(el("p", { className: "about" }, about));
     for (const item of items) {
       const { node, show } = control(item, (v) => void save(item.key, v));
-      const reset = el("button", { className: "reset", title: "기본값으로 복원", onclick: () => void save(item.key, undefined) }, "기본값");
-      const row = el("div", { className: "row" },
-        el("div", { className: "label" }, el("label", { htmlFor: node.id }, item.title), el("p", {}, item.about)),
-        el("div", { className: "control" }, reset, node));
+      const reset = el("button", { className: "reset codicon codicon-discard", title: "기본값으로 복원", onclick: () => void save(item.key, undefined) });
+      reset.setAttribute("aria-label", `${item.title} 기본값으로 복원`);
+      const title = el("div", { className: "title" }, el("span", { className: "category" }, `${name}: `), el("label", { htmlFor: node.id }, item.title));
+      const row = el("div", { className: `row ${item.type}` }, el("span", { className: "indicator" }), reset, title);
+      if (item.type === "toggle") row.append(el("label", { className: "description", htmlFor: node.id }, node, el("span", {}, item.about)));
+      else row.append(el("p", { className: "description" }, item.about), el("div", { className: "value" }, node));
       const update = () => {
         const state = config().inspect<Value>(item.key);
         show(config().get<Value>(item.key) ?? null);
-        reset.hidden = state?.globalValue === undefined || state.globalValue === state.defaultValue;
+        row.classList.toggle("modified", state?.globalValue !== undefined && state.globalValue !== state.defaultValue);
       };
       update();
       rows.push({ item, row, update });
@@ -158,9 +159,17 @@ function render() {
     return section;
   });
 
-  const nav = el("nav", {}, ...SECTIONS.map(({ name }, i) => el("button", { onclick: () => sections[i].scrollIntoView({ block: "start" }) }, name)));
-  const empty = el("p", { className: "about", hidden: true }, "검색 결과가 없습니다.");
-  const search = el("input", { type: "search", placeholder: "설정 검색" });
+  const list = el("main", {});
+  const nav = el("nav", {}, ...SECTIONS.map(({ name }, i) => el("button", { onclick: () => list.scrollTo({ top: sections[i].offsetTop - list.offsetTop }) }, name)));
+  const current = () => {
+    const visible = sections.filter((s) => !s.hidden);
+    const top = list.scrollTop + list.offsetTop + 8;
+    const at = visible.filter((s) => s.offsetTop <= top).pop() ?? visible[0];
+    sections.forEach((s, i) => nav.children[i].classList.toggle("selected", s === at));
+  };
+  const empty = el("p", { className: "empty", hidden: true }, "검색 결과가 없습니다.");
+  const count = el("span", { className: "count" });
+  const search = el("input", { type: "search", placeholder: "설정 검색", spellcheck: false });
   search.setAttribute("aria-label", "설정 검색");
   const filter = (query: string) => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -170,13 +179,22 @@ function render() {
     }
     sections.forEach((s, i) => { s.hidden = nav.children[i].toggleAttribute("disabled", [...s.querySelectorAll<HTMLElement>(".row")].every((r) => r.hidden)); });
     empty.hidden = sections.some((s) => !s.hidden);
+    count.textContent = words.length ? `설정 ${rows.filter((r) => !r.row.hidden).length}개` : "";
+    list.scrollTop = 0;
+    current();
   };
   search.oninput = () => filter(search.value);
+  list.append(...sections, empty);
+  list.addEventListener("scroll", current, { passive: true });
+  list.addEventListener("wheel", (e) => e.stopPropagation(), { passive: true });
 
   const run = (label: string, command: string) => el("button", { className: "link", onclick: () => void vscode.commands.executeCommand(command) }, label);
   const page = el("div", { className: "comfyc-settings" },
-    el("header", {}, el("h1", {}, "설정"), search, run("키보드 단축키", "workbench.action.openGlobalKeybindings"), run("settings.json", "workbench.action.openSettingsJson")),
-    el("div", { className: "body" }, nav, el("main", {}, ...sections, empty)));
+    el("header", {},
+      el("div", { className: "search" }, search, count),
+      el("div", { className: "controls" }, el("span", { className: "tab checked" }, "사용자"), el("div", { className: "links" }, run("키보드 단축키", "workbench.action.openGlobalKeybindings"), run("settings.json", "workbench.action.openSettingsJson")))),
+    el("div", { className: "body" }, nav, list));
+  requestAnimationFrame(current);
   return { page, update: () => rows.forEach((r) => r.update()), focus: () => search.focus() };
 }
 

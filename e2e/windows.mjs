@@ -187,7 +187,11 @@ await step("설정을 바꾸면 저장되고 바로 적용돼요", async () => {
   await page.keyboard.press("Control+Comma");
   const row = (title) => page.locator(".comfyc-settings .row", { has: page.getByText(title, { exact: true }) });
   await row("C++ 표준").locator("select").selectOption({ label: "C++17" });
-  await row("C++ 표준").getByText("기본값", { exact: true }).waitFor();
+  await page.locator(".comfyc-settings .row.modified", { has: page.getByText("C++ 표준", { exact: true }) }).waitFor();
+  await page.locator(".comfyc-settings main").hover();
+  await page.mouse.wheel(0, 800);
+  await wait(800);
+  if (!(await page.locator(".comfyc-settings main").evaluate((m) => m.scrollTop))) throw new Error("설정 화면이 스크롤되지 않아요");
   await row("색 테마").locator("select").selectOption({ label: "ComfyC Light" });
   await page.locator(".monaco-workbench.vs").waitFor();
   await wait(1000);

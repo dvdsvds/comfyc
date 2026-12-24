@@ -17,87 +17,108 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #121716; }
 #status\.workbench\.keyboardLayout { display: none !important; }
 
 /* ---------- 설정 화면 (settings.ts) ---------- */
-.comfyc-settings { height: 100%; display: flex; flex-direction: column; color: var(--vscode-foreground); font-size: 13px; container-type: inline-size; user-select: text; }
+.comfyc-settings { height: 100%; max-width: 1400px; margin: auto; display: flex; flex-direction: column; color: var(--vscode-foreground); font-size: 13px; line-height: 1.4em; container-type: inline-size; user-select: text; }
 .comfyc-settings [hidden] { display: none !important; }
-.comfyc-settings header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 18px 28px 14px; border-bottom: 1px solid var(--vscode-panel-border); }
-.comfyc-settings h1 { margin: 0 8px 0 0; font-size: 20px; font-weight: 600; }
-.comfyc-settings header input { flex: 1 1 200px; max-width: 420px; }
-.comfyc-settings .body { flex: 1; min-height: 0; display: flex; }
-.comfyc-settings nav { flex: 0 0 148px; display: flex; flex-direction: column; gap: 2px; padding: 18px 8px 18px 20px; }
-.comfyc-settings nav button { padding: 6px 10px; border: 0; border-radius: 5px; background: none; color: var(--vscode-descriptionForeground); font: inherit; text-align: left; cursor: pointer; }
-.comfyc-settings nav button:hover { background: var(--vscode-list-hoverBackground); color: var(--vscode-foreground); }
+.comfyc-settings header { flex: none; margin-top: 11px; padding: 3px 24px 0; }
+.comfyc-settings .search { position: relative; }
+.comfyc-settings .search input { width: 100%; height: 30px; padding: 0 70px 0 8px; font-size: 13px; }
+.comfyc-settings .search input::-webkit-search-cancel-button { display: none; }
+.comfyc-settings .count { position: absolute; top: 0; right: 8px; height: 100%; display: flex; align-items: center; color: var(--vscode-descriptionForeground); }
+.comfyc-settings .controls { display: flex; align-items: flex-end; margin-top: 10px; border-bottom: 1px solid var(--vscode-settings-headerBorder, var(--vscode-panel-border)); }
+.comfyc-settings .tab { padding: 7px 8px 6.5px; border-bottom: 1px solid var(--vscode-settings-headerForeground); color: var(--vscode-settings-headerForeground); }
+.comfyc-settings .links { margin-left: auto; display: flex; padding-bottom: 3px; }
+.comfyc-settings .link { padding: 3px 6px; border: 0; border-radius: var(--vscode-cornerRadius-small, 4px); background: none; color: var(--vscode-textLink-foreground); font: inherit; cursor: pointer; white-space: nowrap; }
+.comfyc-settings .link:hover { background: var(--vscode-toolbar-hoverBackground); color: var(--vscode-textLink-activeForeground); }
+.comfyc-settings .body { flex: 1; min-height: 0; display: flex; margin-top: 14px; }
+.comfyc-settings nav { flex: 0 0 200px; box-sizing: border-box; display: flex; flex-direction: column; padding-left: 24px; overflow-y: auto; border-right: 1px solid var(--vscode-settings-sashBorder, var(--vscode-panel-border)); }
+.comfyc-settings nav button { flex: none; height: 22px; padding: 0 8px; border: 0; background: none; color: var(--vscode-foreground); opacity: .9; font: inherit; line-height: 22px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comfyc-settings nav button:hover { background: var(--vscode-list-hoverBackground); opacity: 1; }
+.comfyc-settings nav button.selected { font-weight: bold; opacity: 1; }
 .comfyc-settings nav button[disabled] { opacity: .4; pointer-events: none; }
-.comfyc-settings main { flex: 1; min-width: 0; overflow-y: auto; padding: 4px 28px 60px 16px; }
-.comfyc-settings section { max-width: 760px; padding-top: 18px; }
-.comfyc-settings h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--vscode-textLink-foreground); }
-.comfyc-settings p { margin: 3px 0 0; color: var(--vscode-descriptionForeground); line-height: 1.5; }
-.comfyc-settings .about { margin-bottom: 4px; }
-.comfyc-settings .row { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 12px 0; border-bottom: 1px solid var(--vscode-panel-border); }
-.comfyc-settings .row:last-child { border-bottom: 0; }
-.comfyc-settings .label { flex: 1; min-width: 0; }
-.comfyc-settings label { font-weight: 600; }
-.comfyc-settings .control { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; }
-.monaco-workbench .comfyc-settings select, .comfyc-settings input:not([type=checkbox]) { box-sizing: border-box; height: 28px; padding: 0 8px; border: 1px solid var(--vscode-input-border); border-radius: 5px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); font: inherit; }
+.comfyc-settings main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 24px 40px; }
+.comfyc-settings section { max-width: 1400px; }
+.comfyc-settings h2 { margin: 0; padding: 10px 10px 10px 15px; font-size: 26px; font-weight: 600; line-height: 1.4em; color: var(--vscode-settings-headerForeground); }
+.comfyc-settings p { margin: 0; }
+.comfyc-settings p.about { padding: 0 14px 6px 15px; color: var(--vscode-descriptionForeground); }
+.comfyc-settings p.empty { padding: 20px 0 0 15px; }
+.comfyc-settings .row { position: relative; padding: 12px 14px 18px; }
+.comfyc-settings .row.toggle { padding-bottom: 26px; }
+.comfyc-settings .row:hover { background: var(--vscode-settings-rowHoverBackground); }
+.comfyc-settings .row:focus-within { background: var(--vscode-settings-focusedRowBackground); outline: 1px solid var(--vscode-settings-focusedRowBorder, var(--vscode-focusBorder)); outline-offset: -1px; }
+.comfyc-settings .indicator { display: none; position: absolute; left: 5px; top: 15px; bottom: 18px; border-left: 2px solid var(--vscode-settings-modifiedItemIndicator); }
+.comfyc-settings .row.toggle .indicator { bottom: 23px; }
+.comfyc-settings .row.modified .indicator { display: block; }
+.comfyc-settings .reset { display: none; position: absolute; left: -22px; top: 10px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--vscode-cornerRadius-small, 4px); background: none; color: var(--vscode-icon-foreground); cursor: pointer; opacity: 0; }
+.comfyc-settings .row.modified .reset { display: flex; align-items: center; justify-content: center; }
+.comfyc-settings .row:hover .reset, .comfyc-settings .row:focus-within .reset, .comfyc-settings .reset:focus-visible { opacity: 1; }
+.comfyc-settings .reset:hover { background: var(--vscode-toolbar-hoverBackground); }
+.comfyc-settings .title { padding-bottom: 2px; }
+.comfyc-settings .title .category { font-weight: 600; opacity: .9; }
+.comfyc-settings .title label { font-weight: 600; color: var(--vscode-settings-headerForeground); }
+.comfyc-settings .description { margin-top: -1px; opacity: .9; }
+.comfyc-settings label.description { display: flex; margin-top: 9px; cursor: pointer; }
+.comfyc-settings .value { margin-top: 9px; display: flex; }
+.monaco-workbench .comfyc-settings select, .comfyc-settings input:not([type=checkbox]) { box-sizing: border-box; border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-input-border, transparent)); border-radius: var(--vscode-cornerRadius-small, 4px); background: var(--vscode-settings-textInputBackground, var(--vscode-input-background)); color: var(--vscode-settings-textInputForeground, var(--vscode-input-foreground)); font: inherit; }
+.comfyc-settings .value input { height: 26px; padding: 0 6px; }
+.comfyc-settings .value input[type=text] { width: 420px; }
+.comfyc-settings .value input[type=number] { width: 200px; appearance: textfield; }
+.comfyc-settings .value input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
 .monaco-workbench .comfyc-settings select {
-  padding-right: 24px; cursor: pointer; background-repeat: no-repeat; background-position: right 12px center, right 8px center; background-size: 5px 5px;
+  width: 320px; height: 26px; padding: 0 24px 0 6px; cursor: pointer; appearance: none;
+  border-color: var(--vscode-settings-dropdownBorder, var(--vscode-dropdown-border)); background-color: var(--vscode-settings-dropdownBackground, var(--vscode-dropdown-background)); color: var(--vscode-settings-dropdownForeground, var(--vscode-dropdown-foreground));
+  background-repeat: no-repeat; background-position: right 12px center, right 8px center; background-size: 5px 5px;
   background-image: linear-gradient(45deg, transparent 50%, var(--vscode-descriptionForeground) 50%), linear-gradient(-45deg, transparent 50%, var(--vscode-descriptionForeground) 50%);
 }
-.comfyc-settings .control select, .comfyc-settings .control input[type=text] { width: 220px; }
-.comfyc-settings .control input[type=number] { width: 88px; }
 .comfyc-settings input::placeholder { color: var(--vscode-input-placeholderForeground); }
-.comfyc-settings :is(select, input, button):focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
-.comfyc-settings input[type=checkbox] { appearance: none; position: relative; width: 36px; height: 20px; margin: 0; border: 1px solid var(--vscode-input-border); border-radius: 10px; background: var(--vscode-input-background); cursor: pointer; }
-.comfyc-settings input[type=checkbox]::before { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--vscode-descriptionForeground); }
-.comfyc-settings input[type=checkbox]:checked { background: var(--vscode-button-background); border-color: var(--vscode-button-background); }
-.comfyc-settings input[type=checkbox]:checked::before { left: 19px; background: var(--vscode-button-foreground); }
-.comfyc-settings .link, .comfyc-settings .reset { padding: 4px 6px; border: 0; border-radius: 4px; background: none; color: var(--vscode-textLink-foreground); font: inherit; cursor: pointer; white-space: nowrap; }
-.comfyc-settings .link:hover, .comfyc-settings .reset:hover { background: var(--vscode-list-hoverBackground); }
-@container (max-width: 620px) {
+.comfyc-settings :is(select, input, button):focus-visible, .comfyc-settings .search input:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.comfyc-settings input[type=checkbox] { appearance: none; flex: none; box-sizing: border-box; width: 18px; height: 18px; margin: 0 9px 0 0; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--vscode-settings-checkboxBorder, var(--vscode-checkbox-border)); border-radius: 3px; background: var(--vscode-settings-checkboxBackground, var(--vscode-checkbox-background)); color: var(--vscode-settings-checkboxForeground, var(--vscode-checkbox-foreground)); font-size: 16px; cursor: pointer; }
+.comfyc-settings input[type=checkbox]:checked::before { content: "\eab2"; font-family: codicon; }
+@container (max-width: 624px) {
   .comfyc-settings nav { display: none; }
-  .comfyc-settings main { padding-left: 28px; }
-  .comfyc-settings .row { flex-direction: column; align-items: stretch; gap: 8px; }
-  .comfyc-settings .control { justify-content: flex-end; }
+  .comfyc-settings main { padding-left: 33px; }
+  .comfyc-settings .value input[type=text], .monaco-workbench .comfyc-settings select { width: 100%; }
 }
 
 /* ---------- 새 프로젝트 화면 (newproject.ts) ---------- */
-.comfyc-new { height: 100%; overflow-y: auto; color: var(--vscode-foreground); font-size: 13px; user-select: text; }
+.comfyc-new { height: 100%; overflow-y: auto; color: var(--vscode-foreground); font-size: 13px; line-height: 1.4em; user-select: text; }
 .comfyc-new [hidden] { display: none !important; }
-.comfyc-new main { max-width: 720px; padding: 24px 32px 60px; }
-.comfyc-new h1 { margin: 0; font-size: 20px; font-weight: 600; }
-.comfyc-new h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; color: var(--vscode-textLink-foreground); }
-.comfyc-new h3 { margin: 18px 0 6px; font-size: 13px; font-weight: 600; }
-.comfyc-new section { padding: 18px 0; border-bottom: 1px solid var(--vscode-panel-border); }
-.comfyc-new p { margin: 4px 0 0; color: var(--vscode-descriptionForeground); line-height: 1.5; }
+.comfyc-new main { max-width: 760px; padding: 14px 24px 60px; }
+.comfyc-new h1 { margin: 0; padding: 10px 0 2px; font-size: 26px; font-weight: 600; line-height: 1.4em; color: var(--vscode-settings-headerForeground); }
+.comfyc-new h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600; line-height: 1.4em; color: var(--vscode-settings-headerForeground); }
+.comfyc-new h3 { margin: 18px 0 6px; font-size: 13px; font-weight: 600; color: var(--vscode-settings-headerForeground); }
+.comfyc-new section { padding: 18px 0 6px; }
+.comfyc-new p { margin: 4px 0 0; color: var(--vscode-foreground); opacity: .9; }
 .comfyc-new p.about { margin-bottom: 10px; }
 .comfyc-new p.error, .comfyc-new .error { color: var(--vscode-errorForeground); }
-.comfyc-new .field { padding: 8px 0; }
-.comfyc-new label { display: block; margin-bottom: 6px; font-weight: 600; }
+.comfyc-new .field { padding: 12px 0 14px; }
+.comfyc-new label { display: block; margin-bottom: 9px; font-weight: 600; color: var(--vscode-settings-headerForeground); }
 .comfyc-new .control { display: flex; gap: 8px; }
 .comfyc-new .control input { flex: 1; min-width: 0; }
 .comfyc-new .path { word-break: break-all; }
-.monaco-workbench .comfyc-new select, .comfyc-new input { box-sizing: border-box; height: 28px; padding: 0 8px; border: 1px solid var(--vscode-input-border); border-radius: 5px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); font: inherit; }
+.monaco-workbench .comfyc-new select, .comfyc-new input { box-sizing: border-box; height: 26px; padding: 0 6px; border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-input-border, transparent)); border-radius: var(--vscode-cornerRadius-small, 4px); background: var(--vscode-settings-textInputBackground, var(--vscode-input-background)); color: var(--vscode-settings-textInputForeground, var(--vscode-input-foreground)); font: inherit; }
 .monaco-workbench .comfyc-new select {
-  padding-right: 24px; cursor: pointer; background-repeat: no-repeat; background-position: right 12px center, right 8px center; background-size: 5px 5px;
+  padding-right: 24px; cursor: pointer; appearance: none; border-color: var(--vscode-settings-dropdownBorder, var(--vscode-dropdown-border)); background-color: var(--vscode-settings-dropdownBackground, var(--vscode-dropdown-background)); color: var(--vscode-settings-dropdownForeground, var(--vscode-dropdown-foreground));
+  background-repeat: no-repeat; background-position: right 12px center, right 8px center; background-size: 5px 5px;
   background-image: linear-gradient(45deg, transparent 50%, var(--vscode-descriptionForeground) 50%), linear-gradient(-45deg, transparent 50%, var(--vscode-descriptionForeground) 50%);
 }
-.comfyc-new #new-standard { width: 160px; }
+.comfyc-new #new-standard { width: 320px; }
 .comfyc-new #new-search { width: 100%; }
 .comfyc-new input::placeholder { color: var(--vscode-input-placeholderForeground); }
-.comfyc-new button { height: 28px; padding: 0 14px; border: 1px solid transparent; border-radius: 5px; background: var(--vscode-button-background); color: var(--vscode-button-foreground); font: inherit; cursor: pointer; white-space: nowrap; }
+.comfyc-new button { height: 26px; padding: 0 12px; border: 1px solid var(--vscode-button-border, transparent); border-radius: var(--vscode-cornerRadius-small, 4px); background: var(--vscode-button-background); color: var(--vscode-button-foreground); font: inherit; cursor: pointer; white-space: nowrap; }
 .comfyc-new button:hover:not([disabled]) { background: var(--vscode-button-hoverBackground); }
 .comfyc-new button.secondary { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
 .comfyc-new button.secondary:hover:not([disabled]) { background: var(--vscode-button-secondaryHoverBackground); }
 .comfyc-new button[disabled], .comfyc-new select[disabled], .comfyc-new input[disabled] { opacity: .5; cursor: default; }
-.comfyc-new :is(select, input, button):focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+.comfyc-new :is(select, input, button):focus-visible, .comfyc-new input:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 .comfyc-new .results { display: flex; flex-direction: column; margin-top: 6px; max-height: 164px; overflow-y: auto; }
 .comfyc-new button.result { display: flex; align-items: baseline; gap: 10px; height: auto; padding: 6px 8px; border-radius: 4px; background: none; color: var(--vscode-foreground); text-align: left; }
 .comfyc-new button.result:hover:not([disabled]) { background: var(--vscode-list-hoverBackground); }
 .comfyc-new button.result span, .comfyc-new .library span { color: var(--vscode-descriptionForeground); }
-.comfyc-new .picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding: 10px; border: 1px solid var(--vscode-panel-border); border-radius: 6px; }
+.comfyc-new .picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding: 10px; border: 1px solid var(--vscode-panel-border); border-radius: var(--vscode-cornerRadius-medium, 6px); }
 .comfyc-new .picker p.state, .comfyc-new .picker p.error { flex-basis: 100%; margin: 0; }
 .comfyc-new .picker p:empty { display: none; }
-.comfyc-new .library { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--vscode-panel-border); }
-.comfyc-new .library:last-child { border-bottom: 0; }
+.comfyc-new .library { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--vscode-cornerRadius-small, 4px); }
+.comfyc-new .library:hover { background: var(--vscode-settings-rowHoverBackground, var(--vscode-list-hoverBackground)); }
 .comfyc-new .library .tag { margin-left: auto; font-family: var(--monaco-monospace-font); }
 .comfyc-new footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 18px; }
 .comfyc-new footer p { margin: 0; }
@@ -116,3 +137,6 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #121716; }
   -webkit-backdrop-filter: blur(16px) saturate(1.2);
   backdrop-filter: blur(16px) saturate(1.2);
 }
+
+.repl .repl-input-wrapper [class*="ced-repl-decoration-"]::after { content: none !important; }
+input[placeholder="필터(예: text, !exclude, \\escape)"]::placeholder, input[placeholder="Filter (e.g. text, !exclude, \\escape)"]::placeholder { color: transparent; }

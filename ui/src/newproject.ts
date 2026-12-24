@@ -218,6 +218,8 @@ function render(openProject: (root: string) => void) {
         search, results, picker, el("h3", {}, "추가된 라이브러리"), added),
       el("footer", {}, create, status, failure)));
 
+  page.addEventListener("wheel", (e) => e.stopPropagation(), { passive: true });
+
   async function load() {
     location.value = localStorage.getItem(LOCATION) ?? (await invoke<string>("project_location").catch(() => ""));
     showName();
