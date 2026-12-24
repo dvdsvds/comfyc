@@ -16,7 +16,6 @@
     "@codingame/monaco-vscode-configuration-service-override": "41.0.0",
     "@codingame/monaco-vscode-debug-service-override": "41.0.0",
     "@codingame/monaco-vscode-dialogs-service-override": "41.0.0",
-    "@codingame/monaco-vscode-emmet-service-override": "41.0.0",
     "@codingame/monaco-vscode-environment-service-override": "41.0.0",
     "@codingame/monaco-vscode-explorer-service-override": "41.0.0",
     "@codingame/monaco-vscode-extensions-service-override": "41.0.0",

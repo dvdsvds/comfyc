@@ -1,5 +1,6 @@
 /** VS Code의 실제 작업 화면을 띄워요. */
 import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import "vscode/localExtensionHost";
@@ -9,14 +10,13 @@ import { getService, IEditorService, initialize } from "@codingame/monaco-vscode
 import { ExtensionHostKind, registerExtension } from "@codingame/monaco-vscode-api/extensions";
 import { URI } from "@codingame/monaco-vscode-api/vscode/vs/base/common/uri";
 import { CommandsRegistry } from "@codingame/monaco-vscode-api/vscode/vs/platform/commands/common/commands";
-import { MenuId, MenuRegistry } from "@codingame/monaco-vscode-api/vscode/vs/platform/actions/common/actions";
+import { type IMenuItem, type ISubmenuItem, MenuId, MenuRegistry } from "@codingame/monaco-vscode-api/vscode/vs/platform/actions/common/actions";
 import { ISearchService } from "@codingame/monaco-vscode-api/vscode/vs/workbench/services/search/common/search.service";
 import accessibility from "@codingame/monaco-vscode-accessibility-service-override";
 import bulkEdit from "@codingame/monaco-vscode-bulk-edit-service-override";
 import configuration from "@codingame/monaco-vscode-configuration-service-override";
 import debug from "@codingame/monaco-vscode-debug-service-override";
 import dialogs from "@codingame/monaco-vscode-dialogs-service-override";
-import emmet from "@codingame/monaco-vscode-emmet-service-override";
 import environment from "@codingame/monaco-vscode-environment-service-override";
 import explorer from "@codingame/monaco-vscode-explorer-service-override";
 import extensions from "@codingame/monaco-vscode-extensions-service-override";
@@ -64,6 +64,7 @@ import { themeNames } from "./look";
 import { configuration as settings, registerSettings } from "./settings";
 import { NativeFiles, NativeSearch, toNative, toUri } from "./native";
 import { NativeTerminals } from "./terminal";
+import licenses from "../../THIRD-PARTY-LICENSES.txt?raw";
 
 const workers: Record<string, string> = {
   editorWorkerService: editorWorkerUrl,
@@ -97,12 +98,63 @@ function openRoot(path: string) {
   location.reload();
 }
 
+const menus: Record<string, string[]> = {
+  MenubarMainMenu: ["MenubarFileMenu", "MenubarViewMenu", "MenubarGoMenu", "MenubarDebugMenu", "MenubarHelpMenu"],
+  MenubarFileMenu: [
+    "welcome.showNewFileEntries", "workbench.action.newWindow", "workbench.action.files.openFile", "comfyc.openFolder", "MenubarRecentMenu",
+    "workbench.action.files.save", "workbench.action.files.saveAs", "saveAll", "workbench.action.toggleAutoSave", "MenubarPreferencesMenu",
+    "workbench.action.files.revert", "workbench.action.closeActiveEditor", "comfyc.exit",
+  ],
+  MenubarPreferencesMenu: ["workbench.action.openSettings", "workbench.action.openSnippets", "ThemesSubMenu"],
+  MenubarViewMenu: [
+    "workbench.action.showCommands", "MenubarAppearanceMenu", "MenubarLayoutMenu", "workbench.view.explorer", "workbench.view.search", "workbench.view.scm",
+    "workbench.view.debug", "workbench.actions.view.problems", "workbench.action.output.toggleOutput", "workbench.debug.action.toggleRepl",
+    "workbench.action.terminal.toggleTerminal", "editor.action.toggleWordWrap",
+  ],
+  MenubarAppearanceMenu: [
+    "workbench.action.toggleFullScreen", "workbench.action.toggleSidebarVisibility", "workbench.action.toggleStatusbarVisibility",
+    "workbench.action.togglePanel", "breadcrumbs.toggle", "editor.action.toggleStickyScroll",
+  ],
+  MenubarLayoutMenu: ["workbench.action.splitEditorUp", "workbench.action.splitEditorDown", "workbench.action.splitEditorLeft", "workbench.action.splitEditorRight"],
+  MenubarGoMenu: [
+    "workbench.action.navigateBack", "workbench.action.navigateForward", "workbench.action.navigateToLastEditLocation", "MenubarSwitchEditorMenu",
+    "workbench.action.quickOpen", "workbench.action.showAllSymbols", "workbench.action.gotoSymbol", "editor.action.revealDefinition",
+    "editor.action.revealDeclaration", "editor.action.goToReferences", "workbench.action.gotoLine", "editor.action.jumpToBracket",
+    "editor.action.marker.nextInFiles", "editor.action.marker.prevInFiles", "editor.action.dirtydiff.next", "editor.action.dirtydiff.previous",
+  ],
+  MenubarSwitchEditorMenu: ["workbench.action.nextEditor", "workbench.action.previousEditor"],
+  MenubarDebugMenu: [
+    "workbench.action.debug.start", "workbench.action.debug.run", "workbench.action.debug.stop", "workbench.action.debug.restart",
+    "workbench.action.debug.stepOver", "workbench.action.debug.stepInto", "workbench.action.debug.stepOut", "workbench.action.debug.continue",
+    "editor.debug.action.toggleBreakpoint", "workbench.debug.viewlet.action.enableAllBreakpoints",
+    "workbench.debug.viewlet.action.disableAllBreakpoints", "workbench.debug.viewlet.action.removeAllBreakpoints",
+  ],
+  MenubarHelpMenu: ["workbench.action.openLicenseUrl", "comfyc.update", "workbench.action.showAboutDialog"],
+};
+const swap: Record<string, string> = {
+  "workbench.action.debug.start": "comfyc.start",
+  "workbench.action.debug.run": "comfyc.run",
+  "workbench.action.openLicenseUrl": "comfyc.licenses",
+  "workbench.action.showAboutDialog": "comfyc.about",
+};
+const itemId = (item: IMenuItem | ISubmenuItem) => ("command" in item ? item.command.id : item.submenu.id);
+const menuItems = MenuRegistry.getMenuItems.bind(MenuRegistry);
+MenuRegistry.getMenuItems = (menu) => {
+  const items = menuItems(menu);
+  if (menu === MenuId.CommandPalette) return items.filter((item) => !("command" in item && /extension|exthost/i.test(item.command.id)));
+  const keep = menus[menu.id];
+  if (!keep) return items;
+  return items
+    .filter((item) => keep.includes(itemId(item)))
+    .map((item) => ("command" in item && swap[item.command.id] ? { ...item, command: { ...item.command, id: swap[item.command.id] } } : item));
+};
+
 await initialize(
   {
     ...log(), ...environment(), ...host(), ...lifecycle(), ...storage({ fallbackOverride: { "workbench.activity.showAccounts": false } }),
     ...extensions({ enableWorkerExtensionHost: false }), ...model(), ...notifications(), ...dialogs(),
     ...configuration(), ...keybindings(), ...textmate(), ...theme(), ...languages(), ...languageDetection(), ...preferences(),
-    ...profile(), ...secretStorage(), ...workingCopy(), ...bulkEdit(), ...trust(), ...accessibility(), ...snippets(), ...emmet(),
+    ...profile(), ...secretStorage(), ...workingCopy(), ...bulkEdit(), ...trust(), ...accessibility(), ...snippets(),
     ...explorer(), ...search(), ...scm(), ...debug(), ...task(), ...markers(), ...output(), ...outline(), ...timeline(), ...multiDiff(),
     ...terminal(new NativeTerminals(root)), ...welcome(), ...banner(), ...statusBar(), ...titleBar(), ...workbench(),
     ...localization({
@@ -175,10 +227,6 @@ MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, {
   order: 2,
   command: { id: "comfyc.openFolder", title: "폴더 열기..." },
 });
-// 확장을 쓰지 않으니 명령 팔레트에 남는 확장 관련 명령도 빼요.
-const menuItems = MenuRegistry.getMenuItems.bind(MenuRegistry);
-MenuRegistry.getMenuItems = (menu) =>
-  menu === MenuId.CommandPalette ? menuItems(menu).filter((item) => !("command" in item && /extension|exthost/i.test(item.command.id))) : menuItems(menu);
 MenuRegistry.appendMenuItem(MenuId.MenubarHelpMenu, { group: "z_about", order: 0, command: { id: "comfyc.update", title: "업데이트 확인..." } });
 MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, { group: "z_Exit", order: 1, command: { id: "comfyc.exit", title: "끝내기" } });
 
@@ -229,7 +277,8 @@ const { setAsDefaultApi, registerFileUrl } = registerExtension(
         { command: "comfyc.run", key: "ctrl+f5" },
         { command: "comfyc.stop", key: "shift+f5", when: "!inDebugMode" },
         // 브라우저판에서 다르게 잡힌 단축키를 설치판과 같게 맞춰요.
-        { command: "workbench.action.files.newUntitledFile", key: "ctrl+n" },
+        { command: "welcome.showNewFileEntries", key: "ctrl+n" },
+        { command: "-editor.action.revealDefinition", key: "ctrl+f12" },
         { command: "workbench.action.newWindow", key: "ctrl+shift+n" },
         { command: "comfyc.openFolder", key: "ctrl+k ctrl+o" },
         { command: "workbench.action.quickOpenPreviousRecentlyUsedEditorInGroup", key: "ctrl+tab", when: "!inEditorsPicker" },
@@ -266,6 +315,9 @@ registerFileUrl("./extension.js", "data:text/javascript,");
 await setAsDefaultApi();
 activate(root);
 await registerSettings();
+vscode.workspace.registerTextDocumentContentProvider("comfyc", { provideTextDocumentContent: () => licenses });
+vscode.commands.registerCommand("comfyc.licenses", () => vscode.window.showTextDocument(vscode.Uri.parse("comfyc:/THIRD-PARTY-LICENSES.txt")));
+vscode.commands.registerCommand("comfyc.about", async () => vscode.window.showInformationMessage("ComfyC", { modal: true, detail: `버전 ${await getVersion()}` }));
 
 // 없어진 VS Code 테마를 골라 둔 설정은 지워서 ComfyC 테마가 나오게 해요.
 const look = vscode.workspace.getConfiguration("workbench");
