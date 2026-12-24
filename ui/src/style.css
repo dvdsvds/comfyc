@@ -45,7 +45,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #121716; }
 .comfyc-settings .row.toggle { padding-bottom: 26px; }
 .comfyc-settings .row:hover { background: var(--vscode-settings-rowHoverBackground); }
 .comfyc-settings .row:focus-within { background: var(--vscode-settings-focusedRowBackground); outline: 1px solid var(--vscode-settings-focusedRowBorder, var(--vscode-focusBorder)); outline-offset: -1px; }
-.comfyc-settings .indicator { display: none; position: absolute; left: 5px; top: 15px; bottom: 18px; border-left: 2px solid var(--vscode-settings-modifiedItemIndicator); }
+.comfyc-settings .indicator { display: none; position: absolute; left: 5px; top: 15px; bottom: 18px; border-left: 2px solid var(--vscode-settings-modifiedItemIndicator, var(--vscode-focusBorder)); }
 .comfyc-settings .row.toggle .indicator { bottom: 23px; }
 .comfyc-settings .row.modified .indicator { display: block; }
 .comfyc-settings .reset { display: none; position: absolute; left: -22px; top: 10px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--vscode-cornerRadius-small, 4px); background: none; color: var(--vscode-icon-foreground); cursor: pointer; opacity: 0; }
