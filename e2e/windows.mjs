@@ -122,6 +122,26 @@ await step("터미널이 PowerShell이에요", async () => {
 await step("새 터미널에 안내 문구가 없어요", async () => {
   if (await page.locator(".terminal-initial-hint").count()) throw new Error("안내 문구가 보여요");
 });
+await step("터미널에 명령 표시 점이 없어요", async () => {
+  if (await page.locator(".terminal-command-decoration").count()) throw new Error("명령 표시 점이 보여요");
+});
+await step("메뉴 이름에 점 세 개가 없어요", async () => {
+  await page.locator(".menubar .menubar-menu-button").first().click();
+  const file = page.locator(".monaco-menu .action-label", { hasText: /^파일$/ });
+  if (await file.count()) await file.first().hover();
+  await page.locator(".monaco-menu .action-label", { hasText: "새 프로젝트" }).first().waitFor();
+  const labels = await page.locator(".monaco-menu .action-label").allInnerTexts();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  const dots = labels.filter((l) => /\.\.\.|…/.test(l));
+  if (dots.length) throw new Error(`점 세 개가 남았어요: ${dots.join(", ")}`);
+  await page.keyboard.press("F1");
+  await page.keyboard.type("ComfyC");
+  await wait(1500);
+  const commands = await page.locator(".quick-input-list .monaco-list-row").allInnerTexts();
+  await page.keyboard.press("Escape");
+  if (commands.some((c) => /\.\.\.|…/.test(c))) throw new Error(`명령 이름에 점 세 개가 있어요: ${commands.join(" | ")}`);
+});
 await step("자동완성이 나와요", async () => {
   await page.locator(".view-line", { hasText: "getline" }).first().click();
   await page.keyboard.press("End");

@@ -1,4 +1,4 @@
-# 터미널을 열 때 실행돼요. VS Code의 셸 통합 신호(OSC 633)를 보내서 명령마다 성공/실패 점이 생겨요.
+# 터미널을 열 때 실행돼요. VS Code의 셸 통합 신호(OSC 633)를 보내서 명령과 현재 폴더를 알려줘요.
 # 명령줄로 전달되므로 큰따옴표는 쓰지 않아요.
 $utf8 = [Text.UTF8Encoding]::new($false)
 try { [Console]::InputEncoding = $utf8; [Console]::OutputEncoding = $utf8 } catch {}

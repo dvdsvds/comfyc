@@ -202,7 +202,7 @@ class Repository {
 
   async checkout() {
     const names = (await this.git(["branch", "--format=%(refname:short)"])).split("\n").filter(Boolean);
-    const create = "$(plus) 새 브랜치...";
+    const create = "$(plus) 새 브랜치";
     const pick = await vscode.window.showQuickPick([create, ...names], { placeHolder: "전환할 브랜치 선택" });
     if (!pick) return;
     if (pick !== create) return void (await this.git(["switch", pick]));

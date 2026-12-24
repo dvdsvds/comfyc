@@ -10,6 +10,7 @@ import { getService, IEditorService, initialize } from "@codingame/monaco-vscode
 import { ExtensionHostKind, registerExtension } from "@codingame/monaco-vscode-api/extensions";
 import { URI } from "@codingame/monaco-vscode-api/vscode/vs/base/common/uri";
 import { CommandsRegistry } from "@codingame/monaco-vscode-api/vscode/vs/platform/commands/common/commands";
+import type { ICommandActionTitle } from "@codingame/monaco-vscode-api/vscode/vs/platform/action/common/action";
 import { type IMenuItem, type ISubmenuItem, MenuId, MenuRegistry } from "@codingame/monaco-vscode-api/vscode/vs/platform/actions/common/actions";
 import { ISearchService } from "@codingame/monaco-vscode-api/vscode/vs/workbench/services/search/common/search.service";
 import accessibility from "@codingame/monaco-vscode-accessibility-service-override";
@@ -139,9 +140,14 @@ const swap: Record<string, string> = {
   "workbench.action.showAboutDialog": "comfyc.about",
 };
 const itemId = (item: IMenuItem | ISubmenuItem) => ("command" in item ? item.command.id : item.submenu.id);
+const noDots = (text: string) => text.replace(/\s*(\.\.\.|…)(?=(\(&&\w\))?$)/, "");
+const plainTitle = (title: string | ICommandActionTitle) =>
+  typeof title === "string" ? noDots(title) : { ...title, value: noDots(title.value), mnemonicTitle: title.mnemonicTitle && noDots(title.mnemonicTitle) };
+const plainItem = (item: IMenuItem | ISubmenuItem): IMenuItem | ISubmenuItem =>
+  "command" in item ? { ...item, command: { ...item.command, title: plainTitle(item.command.title) } } : { ...item, title: plainTitle(item.title) };
 const menuItems = MenuRegistry.getMenuItems.bind(MenuRegistry);
 MenuRegistry.getMenuItems = (menu) => {
-  const items = menuItems(menu);
+  const items = menuItems(menu).map(plainItem);
   if (menu === MenuId.CommandPalette) return items.filter((item) => !("command" in item && /extension|exthost/i.test(item.command.id)));
   const keep = menus[menu.id];
   if (!keep) return items;
@@ -198,6 +204,7 @@ await initialize(
       "debug.openDebug": "openOnSessionStart", // 멈추기 전에 열려 있어야 변수(Locals)가 저절로 펼쳐져요.
       "terminal.integrated.commandsToSkipShell": ["comfyc.start", "comfyc.run", "comfyc.stop"], // 터미널을 쓰는 중에도 F5가 돼요.
       "terminal.integrated.fontFamily": 'Consolas, "D2Coding", "Noto Sans Mono CJK KR", monospace',
+      "terminal.integrated.shellIntegration.decorationsEnabled": "never",
     },
   },
   { userHome: URI.file("/") },
@@ -226,10 +233,10 @@ CommandsRegistry.registerCommand("comfyc.exit", () => getCurrentWindow().close()
 MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, {
   group: "2_open",
   order: 2,
-  command: { id: "comfyc.openFolder", title: "폴더 열기..." },
+  command: { id: "comfyc.openFolder", title: "폴더 열기" },
 });
-MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, { group: "1_new", order: 2.5, command: { id: "comfyc.newProject", title: "새 프로젝트..." } });
-MenuRegistry.appendMenuItem(MenuId.MenubarHelpMenu, { group: "z_about", order: 0, command: { id: "comfyc.update", title: "업데이트 확인..." } });
+MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, { group: "1_new", order: 2.5, command: { id: "comfyc.newProject", title: "새 프로젝트" } });
+MenuRegistry.appendMenuItem(MenuId.MenubarHelpMenu, { group: "z_about", order: 0, command: { id: "comfyc.update", title: "업데이트 확인" } });
 MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, { group: "z_Exit", order: 1, command: { id: "comfyc.exit", title: "끝내기" } });
 
 const { setAsDefaultApi, registerFileUrl } = registerExtension(
@@ -265,7 +272,7 @@ const { setAsDefaultApi, registerFileUrl } = registerExtension(
         { command: "comfyc.git.push", title: "푸시", category: "Git" },
         { command: "comfyc.git.pull", title: "풀", category: "Git" },
         { command: "comfyc.git.sync", title: "동기화", category: "Git" },
-        { command: "comfyc.git.checkout", title: "브랜치 전환...", category: "Git" },
+        { command: "comfyc.git.checkout", title: "브랜치 전환", category: "Git" },
         { command: "comfyc.git.openFile", title: "파일 열기", category: "Git", icon: "$(go-to-file)" },
         { command: "comfyc.git.stage", title: "변경 사항 스테이징", category: "Git", icon: "$(add)" },
         { command: "comfyc.git.unstage", title: "스테이징 취소", category: "Git", icon: "$(remove)" },
