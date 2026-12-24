@@ -380,7 +380,10 @@ fn new_project_with_library_builds_and_runs() {
     let fmt = Library { repo: "fmtlib/fmt".into(), tag: "12.1.0".into(), target: None };
     let steps = std::sync::Mutex::new(Vec::new());
     let demo = project::create(&location, "demo", "c++17", &[fmt.clone()], &env, &|m| steps.lock().unwrap().push(m)).unwrap();
-    assert_eq!(demo, location.join("demo"));
+    assert_eq!(demo.canonicalize().unwrap(), location.join("demo").canonicalize().unwrap());
+    if cfg!(windows) {
+        assert!(!demo.to_string_lossy().contains('~') && !demo.to_string_lossy().starts_with(r"\\?\"), "{}", demo.display());
+    }
     assert!(steps.lock().unwrap().iter().any(|m| m.starts_with("fmtlib/fmt 다운로드 중")), "{:?}", steps.lock().unwrap());
     let cmake = std::fs::read_to_string(demo.join("CMakeLists.txt")).unwrap();
     assert!(cmake.contains("stoke_add_package(fmtlib/fmt 12.1.0)") && cmake.contains("CMAKE_CXX_STANDARD 17"), "{cmake}");

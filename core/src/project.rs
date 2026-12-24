@@ -263,6 +263,16 @@ pub fn catalog(data_dir: &Path) -> Result<Vec<Entry>, String> {
     Ok(parse_catalog(&text))
 }
 
+fn long_path(path: &Path) -> PathBuf {
+    let Ok(real) = fs::canonicalize(path) else { return path.into() };
+    let text = real.to_string_lossy().into_owned();
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if rest.starts_with("UNC\\") => PathBuf::from(format!(r"\\{}", &rest[4..])),
+        Some(rest) => PathBuf::from(rest),
+        None => real,
+    }
+}
+
 fn is_empty_dir(dir: &Path) -> bool {
     fs::read_dir(dir).is_ok_and(|mut d| d.next().is_none())
 }
@@ -334,6 +344,7 @@ pub fn create(
         return Err("위치가 올바르지 않습니다. 찾아보기로 폴더를 선택하세요.".to_string().into());
     }
     fs::create_dir_all(location).map_err(|e| format!("위치에 폴더를 생성하지 못했습니다: {}. 위치를 확인하세요. ({e})", location.display()))?;
+    let location = &long_path(location);
     let root = location.join(name);
     if root.is_file() {
         return Err(format!("같은 이름의 파일이 있습니다: {}. 다른 이름을 입력하세요.", root.display()).into());
