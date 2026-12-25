@@ -102,7 +102,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #121716; }
   background-image: linear-gradient(45deg, transparent 50%, var(--vscode-descriptionForeground) 50%), linear-gradient(-45deg, transparent 50%, var(--vscode-descriptionForeground) 50%);
 }
 .comfyc-page #new-standard { width: 320px; }
-.comfyc-page #new-search { width: 100%; }
+.comfyc-page input[type=search] { width: 100%; }
 .comfyc-page input::placeholder { color: var(--vscode-input-placeholderForeground); }
 .comfyc-page button { height: 26px; padding: 0 12px; border: 1px solid var(--vscode-button-border, transparent); border-radius: var(--vscode-cornerRadius-small, 4px); background: var(--vscode-button-background); color: var(--vscode-button-foreground); font: inherit; cursor: pointer; white-space: nowrap; }
 .comfyc-page button:hover:not([disabled]) { background: var(--vscode-button-hoverBackground); }
