@@ -82,6 +82,45 @@ async fn project_create(
     .map_err(|e| project::Failure::from(e.to_string()))?
 }
 
+#[tauri::command]
+async fn project_libraries(root: PathBuf, active: Option<PathBuf>) -> Res<project::Listing> {
+    blocking(move || project::libraries(&root, active.as_deref())).await
+}
+
+#[tauri::command]
+async fn project_library_add(app: AppHandle, project: PathBuf, library: project::Library, progress: Channel<String>) -> Result<(), project::Failure> {
+    let dir = data_dir(&app)?;
+    need_git(&dir)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        project::add(&project, &library, &toolchain::env(&dir), &|m| {
+            let _ = progress.send(m);
+        })
+    })
+    .await
+    .map_err(|e| project::Failure::from(e.to_string()))?
+}
+
+#[tauri::command]
+async fn project_library_remove(app: AppHandle, project: PathBuf, repo: String) -> Res<()> {
+    let dir = data_dir(&app)?;
+    need_git(&dir)?;
+    blocking(move || project::remove(&project, &repo, &toolchain::env(&dir))).await
+}
+
+#[tauri::command]
+async fn project_library_check(app: AppHandle, project: PathBuf) -> Res<Vec<project::Update>> {
+    let dir = data_dir(&app)?;
+    need_git(&dir)?;
+    blocking(move || project::check(&project, &toolchain::env(&dir))).await
+}
+
+#[tauri::command]
+async fn project_library_update(app: AppHandle, project: PathBuf, repo: Option<String>) -> Res<()> {
+    let dir = data_dir(&app)?;
+    need_git(&dir)?;
+    blocking(move || project::update(&project, repo.as_deref(), &toolchain::env(&dir))).await
+}
+
 #[derive(Serialize)]
 struct Ready {
     compiler: bool,
@@ -396,6 +435,11 @@ fn main() {
             project_catalog,
             project_tags,
             project_create,
+            project_libraries,
+            project_library_add,
+            project_library_remove,
+            project_library_check,
+            project_library_update,
             install_tool,
             update_check,
             update_install,

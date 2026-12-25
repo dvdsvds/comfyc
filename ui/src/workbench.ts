@@ -63,6 +63,7 @@ import textmateWorkerUrl from "@codingame/monaco-vscode-textmate-service-overrid
 import { activate } from "./build";
 import { themeNames } from "./look";
 import { registerNewProject } from "./newproject";
+import { registerLibraries } from "./libraries";
 import { configuration as settings, registerSettings } from "./settings";
 import { NativeFiles, NativeSearch, toNative, toUri } from "./native";
 import { NativeTerminals } from "./terminal";
@@ -103,7 +104,7 @@ function openRoot(path: string) {
 const menus: Record<string, string[]> = {
   MenubarMainMenu: ["MenubarFileMenu", "MenubarViewMenu", "MenubarGoMenu", "MenubarDebugMenu", "MenubarHelpMenu"],
   MenubarFileMenu: [
-    "welcome.showNewFileEntries", "comfyc.newProject", "workbench.action.newWindow", "workbench.action.files.openFile", "comfyc.openFolder", "MenubarRecentMenu",
+    "welcome.showNewFileEntries", "comfyc.newProject", "comfyc.libraries", "workbench.action.newWindow", "workbench.action.files.openFile", "comfyc.openFolder", "MenubarRecentMenu",
     "workbench.action.files.save", "workbench.action.files.saveAs", "saveAll", "workbench.action.toggleAutoSave", "MenubarPreferencesMenu",
     "workbench.action.files.revert", "workbench.action.closeActiveEditor", "comfyc.exit",
   ],
@@ -236,6 +237,7 @@ MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, {
   command: { id: "comfyc.openFolder", title: "폴더 열기" },
 });
 MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, { group: "1_new", order: 2.5, command: { id: "comfyc.newProject", title: "새 프로젝트" } });
+MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, { group: "1_new", order: 2.6, command: { id: "comfyc.libraries", title: "라이브러리 관리" } });
 MenuRegistry.appendMenuItem(MenuId.MenubarHelpMenu, { group: "z_about", order: 0, command: { id: "comfyc.update", title: "업데이트 확인" } });
 MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, { group: "z_Exit", order: 1, command: { id: "comfyc.exit", title: "끝내기" } });
 
@@ -266,6 +268,7 @@ const { setAsDefaultApi, registerFileUrl } = registerExtension(
         { command: "comfyc.run", title: "ComfyC: 디버깅 없이 실행" },
         { command: "comfyc.update", title: "ComfyC: 업데이트 확인" },
         { command: "comfyc.newProject", title: "ComfyC: 새 프로젝트" },
+        { command: "comfyc.libraries", title: "ComfyC: 라이브러리 관리" },
         { command: "comfyc.git.init", title: "리포지토리 초기화", category: "Git" },
         { command: "comfyc.git.refresh", title: "새로 고침", category: "Git", icon: "$(refresh)" },
         { command: "comfyc.git.commit", title: "커밋", category: "Git", icon: "$(check)" },
@@ -325,6 +328,7 @@ registerFileUrl("./extension.js", "data:text/javascript,");
 await setAsDefaultApi();
 activate(root);
 await registerSettings();
+await registerLibraries(root);
 await registerNewProject((path) => {
   localStorage.setItem("openMain", path);
   openRoot(path);

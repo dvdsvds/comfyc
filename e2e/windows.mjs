@@ -260,6 +260,48 @@ await step("fmt를 쓰고 F5로 실행해요", async () => {
     throw new Error("fmt 헤더를 찾지 못했어요");
   }
 });
+const libs = page.locator(".comfyc-libs");
+const fmtRow = libs.locator(".library[data-repo='fmtlib/fmt']");
+const cmake = () => readFileSync(join(place, "fmtdemo", "CMakeLists.txt"), "utf8");
+await step("라이브러리 화면이 열려요", async () => {
+  await page.keyboard.press("F1");
+  await page.keyboard.type("ComfyC: 라이브러리 관리");
+  await wait(1500);
+  await page.keyboard.press("Enter");
+  await fmtRow.getByText("12.1.0", { exact: true }).waitFor();
+  await libs.getByText("fmtdemo", { exact: false }).first().waitFor();
+});
+await step("fmt를 업데이트해요", async () => {
+  await libs.getByText("업데이트 확인", { exact: true }).click();
+  await fmtRow.locator(".newer").waitFor({ timeout: 120_000 });
+  await fmtRow.getByText("업데이트", { exact: true }).click();
+  await libs.getByText("업데이트했습니다", { exact: false }).waitFor({ timeout: 120_000 });
+  if (cmake().includes("stoke_add_package(fmtlib/fmt 12.1.0)") || !cmake().includes("stoke_add_package(fmtlib/fmt ")) throw new Error("fmt가 업데이트되지 않았어요");
+  if (await fmtRow.getByText("12.1.0", { exact: true }).count()) throw new Error("화면에 예전 버전이 남아 있어요");
+});
+await step("fmt를 제거해요", async () => {
+  await fmtRow.getByText("제거", { exact: true }).click();
+  await page.locator(".monaco-dialog-box").getByText("제거", { exact: true }).click();
+  await libs.getByText("제거했습니다", { exact: false }).waitFor({ timeout: 120_000 });
+  await fmtRow.waitFor({ state: "detached" });
+  if (cmake().includes("fmtlib/fmt")) throw new Error("fmt가 제거되지 않았어요");
+});
+await step("라이브러리 화면에서 없는 리포지토리를 알려줘요", async () => {
+  await page.locator("#lib-search").fill("dvdsvds/no-such-repo-for-comfyc");
+  await page.keyboard.press("Enter");
+  await libs.locator(".picker").getByText("리포지토리를 찾을 수 없습니다", { exact: false }).waitFor();
+  await libs.locator(".picker").getByText("취소", { exact: true }).click();
+});
+await step("fmt를 다시 추가해요", async () => {
+  await page.locator("#lib-search").fill("fmt");
+  await libs.locator(".result[data-repo='fmtlib/fmt']").click();
+  await page.locator("#lib-version option[value='12.1.0']").waitFor({ state: "attached" });
+  await page.locator("#lib-version").selectOption("12.1.0");
+  await libs.locator(".picker").getByText("추가", { exact: true }).click();
+  await fmtRow.getByText("12.1.0", { exact: true }).waitFor({ timeout: 300_000 });
+  if (!cmake().includes("stoke_add_package(fmtlib/fmt 12.1.0)")) throw new Error("fmt가 추가되지 않았어요");
+  await libs.locator(".result[data-repo='fmtlib/fmt']", { hasText: "추가됨" }).waitFor();
+});
 await step("이미 있는 폴더를 알려줘요", async () => {
   await openNewProject();
   if ((await page.locator("#new-location").inputValue()) !== place) throw new Error("마지막 위치를 기억하지 못했어요");

@@ -575,3 +575,44 @@ fn completion_and_live_errors_work() {
     let tidy = language::format(&data(), &main, "int main(){int a=1;\nif(a){a=2;}}\n", None).unwrap();
     assert!(tidy.contains("\n    int a = 1;"), "{tidy}");
 }
+
+#[test]
+#[ignore]
+fn libraries_change_in_an_open_project() {
+    use ide_core::project::{self, Library};
+    let (_d, root) = project(&[]);
+    let env = toolchain::env(&data());
+    let demo = project::create(&root, "libs", "c++20", &[], &env, &|_| {}).unwrap();
+    let main = demo.join("src").join("main.cpp");
+    let listing = project::libraries(&demo, Some(&main)).unwrap();
+    assert_eq!(listing.project.canonicalize().unwrap(), demo.canonicalize().unwrap());
+    assert!(listing.libraries.is_empty());
+
+    let fmt = Library { repo: "fmtlib/fmt".into(), tag: "12.1.0".into(), target: None };
+    let steps = std::sync::Mutex::new(Vec::new());
+    project::add(&demo, &fmt, &env, &|m| steps.lock().unwrap().push(m)).unwrap();
+    assert!(steps.lock().unwrap().iter().any(|m| m.starts_with("fmtlib/fmt")), "{:?}", steps.lock().unwrap());
+    let listed = project::libraries(&demo, None).unwrap().libraries;
+    assert_eq!(listed.iter().map(|l| (l.repo.as_str(), l.tag.as_str())).collect::<Vec<_>>(), [("fmtlib/fmt", "12.1.0")]);
+    assert!(project::add(&demo, &fmt, &env, &|_| {}).unwrap_err().message.contains("이미 추가"));
+
+    let before = std::fs::read_to_string(demo.join("CMakeLists.txt")).unwrap();
+    let wrong = Library { repo: "dvdsvds/no-such-repo-for-comfyc".into(), tag: "1.0".into(), target: None };
+    let failed = project::add(&demo, &wrong, &env, &|_| {}).unwrap_err();
+    assert!(failed.message.contains("찾을 수 없습니다"), "{failed:?}");
+    assert_eq!(std::fs::read_to_string(demo.join("CMakeLists.txt")).unwrap(), before, "실패하면 CMakeLists.txt를 되돌려야 해요");
+
+    let updates = project::check(&demo, &env).unwrap();
+    let newest = project::tags("fmtlib/fmt", &env).unwrap()[0].clone();
+    assert_eq!(updates.iter().map(|u| (u.repo.as_str(), u.old.as_str(), u.new.as_str())).collect::<Vec<_>>(), [("fmtlib/fmt", "12.1.0", newest.as_str())]);
+    project::update(&demo, Some("fmtlib/fmt"), &env).unwrap();
+    assert_eq!(project::libraries(&demo, None).unwrap().libraries[0].tag, newest);
+    assert!(project::check(&demo, &env).unwrap().is_empty());
+
+    project::remove(&demo, "fmtlib/fmt", &env).unwrap();
+    assert!(project::libraries(&demo, None).unwrap().libraries.is_empty());
+    assert!(!std::fs::read_to_string(demo.join("CMakeLists.txt")).unwrap().contains("fmtlib/fmt"));
+    assert!(project::remove(&demo, "fmtlib/fmt", &env).is_err());
+    let b = build::build_with_stoke(&demo, &env).unwrap();
+    assert!(b.ok, "{}", b.output);
+}

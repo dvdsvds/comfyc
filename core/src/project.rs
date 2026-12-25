@@ -322,6 +322,19 @@ fn is_added(root: &Path, repo: &str) -> bool {
     })
 }
 
+fn reporter<'a>(repo: &'a str, progress: &'a (dyn Fn(String) + Sync)) -> impl Fn(&str) + Sync + 'a {
+    move |text: &str| {
+        static PERCENT: OnceLock<Regex> = OnceLock::new();
+        if let Some(c) = regex(&PERCENT, r"^Receiving objects:\s+(\d+)%").captures(text) {
+            progress(format!("{repo} 다운로드 중 ({}%)", &c[1]));
+        } else if text.starts_with("Configuring") {
+            progress(format!("{repo} 구성 중"));
+        } else if let Some(other) = text.strip_prefix("Downloading ").and_then(|t| t.split_whitespace().next()) {
+            progress(format!("{other} 다운로드 중"));
+        }
+    }
+}
+
 pub fn create(
     location: &Path,
     name: &str,
@@ -369,16 +382,7 @@ pub fn create(
         if let Some(target) = &library.target {
             args.extend(["--target", target.as_str()]);
         }
-        let report = |text: &str| {
-            static PERCENT: OnceLock<Regex> = OnceLock::new();
-            if let Some(c) = regex(&PERCENT, r"^Receiving objects:\s+(\d+)%").captures(text) {
-                progress(format!("{repo} 다운로드 중 ({}%)", &c[1]));
-            } else if text.starts_with("Configuring") {
-                progress(format!("{repo} 구성 중"));
-            } else if let Some(other) = text.strip_prefix("Downloading ").and_then(|t| t.split_whitespace().next()) {
-                progress(format!("{other} 다운로드 중"));
-            }
-        };
+        let report = reporter(repo, progress);
         let (ok, output) = match run_stoke(&root, &args, env, &report) {
             Ok(result) => result,
             Err(message) => return Err(undo(&root, existed, message.into())),
@@ -388,6 +392,191 @@ pub fn create(
         }
     }
     Ok(root)
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct Installed {
+    pub repo: String,
+    pub tag: String,
+    pub targets: Vec<String>,
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct Listing {
+    pub project: PathBuf,
+    pub name: String,
+    pub libraries: Vec<Installed>,
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct Update {
+    pub repo: String,
+    pub old: String,
+    pub new: String,
+}
+
+fn without_comments(text: &str) -> String {
+    static BRACKET: OnceLock<Regex> = OnceLock::new();
+    static LINE: OnceLock<Regex> = OnceLock::new();
+    let text = regex(&BRACKET, r"(?s)#\[\[.*?\]\]|#\[=\[.*?\]=\]|#\[==\[.*?\]==\]|#\[===\[.*?\]===\]").replace_all(text, "");
+    regex(&LINE, r"(?m)^[ \t]*#.*$").replace_all(&text, "").into_owned()
+}
+
+pub fn parse_installed(cmake: &str) -> Vec<Installed> {
+    static CALL: OnceLock<Regex> = OnceLock::new();
+    static WORD: OnceLock<Regex> = OnceLock::new();
+    let text = without_comments(cmake);
+    let mut found: Vec<Installed> = Vec::new();
+    for c in regex(&CALL, r#"(?m)^[ \t]*stoke_add_package[ \t]*\(((?:[^()#"]|"[^"\n]*")*)\)"#).captures_iter(&text) {
+        let words: Vec<String> = regex(&WORD, r#""([^"]*)"|([^\s"]+)"#)
+            .captures_iter(&c[1])
+            .filter_map(|w| w.get(1).or(w.get(2)).map(|m| m.as_str().to_string()))
+            .collect();
+        let (Some(repo), Some(tag)) = (words.first(), words.get(1)) else { continue };
+        let mut targets = Vec::new();
+        let mut keyword = "";
+        for word in &words[2..] {
+            match word.as_str() {
+                "OPTIONS" | "TARGETS" | "PROVIDES" => keyword = word,
+                _ if keyword == "TARGETS" => targets.push(word.clone()),
+                _ => {}
+            }
+        }
+        if !found.iter().any(|l| l.repo.eq_ignore_ascii_case(repo)) {
+            found.push(Installed { repo: repo.clone(), tag: tag.clone(), targets });
+        }
+    }
+    found
+}
+
+fn has_project(dir: &Path) -> bool {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    fs::read_to_string(dir.join("CMakeLists.txt")).is_ok_and(|t| regex(&RE, r"(?mi)^[ \t]*project[ \t]*\(").is_match(&without_comments(&t)))
+}
+
+pub fn find(root: &Path, active: Option<&Path>) -> Option<PathBuf> {
+    active
+        .filter(|a| a.starts_with(root))
+        .and_then(|a| a.ancestors().skip(1).take_while(|d| d.starts_with(root)).find(|d| has_project(d)).map(Into::into))
+        .or_else(|| has_project(root).then(|| root.into()))
+}
+
+fn check_project(project: &Path) -> Result<(), String> {
+    if project.is_absolute() && has_project(project) {
+        Ok(())
+    } else {
+        Err(format!("CMake 프로젝트를 찾을 수 없습니다: {}", project.display()))
+    }
+}
+
+pub fn libraries(root: &Path, active: Option<&Path>) -> Result<Listing, String> {
+    let project = find(root, active).ok_or("열린 폴더에 CMake 프로젝트가 없습니다. 새 프로젝트를 만들거나 CMakeLists.txt가 있는 폴더를 여세요.")?;
+    let text = fs::read_to_string(project.join("CMakeLists.txt")).map_err(|e| format!("CMakeLists.txt를 읽지 못했습니다. ({e})"))?;
+    let name = project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    Ok(Listing { libraries: parse_installed(&text), name, project })
+}
+
+struct Backup(Vec<(PathBuf, Option<Vec<u8>>)>);
+
+impl Backup {
+    fn take(project: &Path) -> Self {
+        Backup(["CMakeLists.txt", "stoke.lock"].iter().map(|n| (project.join(n), fs::read(project.join(n)).ok())).collect())
+    }
+
+    fn restore(&self, mut failure: Failure) -> Failure {
+        for (path, content) in &self.0 {
+            let result = match content {
+                Some(bytes) => fs::write(path, bytes),
+                None if path.exists() => fs::remove_file(path),
+                None => Ok(()),
+            };
+            if result.is_err() {
+                failure.message += &format!(" {}을(를) 원래대로 되돌리지 못했습니다.", path.display());
+            }
+        }
+        failure
+    }
+}
+
+pub fn add(project: &Path, library: &Library, env: &[(String, OsString)], progress: &(dyn Fn(String) + Sync)) -> Result<(), Failure> {
+    check_project(project)?;
+    check_library(library)?;
+    let repo = library.repo.as_str();
+    if is_added(project, repo) {
+        return Err(format!("{repo}은(는) 이미 추가되어 있습니다.").into());
+    }
+    let backup = Backup::take(project);
+    progress(format!("{repo} 다운로드 중"));
+    let spec = format!("{repo}@{}", library.tag);
+    let mut args = vec!["add", spec.as_str()];
+    if let Some(target) = &library.target {
+        args.extend(["--target", target.as_str()]);
+    }
+    let (ok, output) = match run_stoke(project, &args, env, &reporter(repo, progress)) {
+        Ok(result) => result,
+        Err(message) => return Err(backup.restore(message.into())),
+    };
+    if !ok || !is_added(project, repo) {
+        return Err(backup.restore(explain(&output, repo)));
+    }
+    Ok(())
+}
+
+pub fn remove(project: &Path, repo: &str, env: &[(String, OsString)]) -> Result<(), String> {
+    check_project(project)?;
+    check_repo(repo)?;
+    let backup = Backup::take(project);
+    let (ok, output) = run_stoke(project, &["remove", repo], env, &|_| {})?;
+    if !ok || is_added(project, repo) {
+        return Err(backup.restore(Failure::from(format!("{repo}을(를) 제거하지 못했습니다. {}", last_error(&output)))).message);
+    }
+    Ok(())
+}
+
+fn network_failed(output: &str) -> bool {
+    ["unable to access", "Could not resolve host", "Failed to connect", "timed out"].iter().any(|s| output.contains(s))
+}
+
+pub fn parse_updates(output: &str) -> Vec<Update> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    output
+        .lines()
+        .filter_map(|l| regex(&RE, r"^\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\s+(.+?)\s+->\s+(.+?)\s*$").captures(l))
+        .map(|c| Update { repo: c[1].into(), old: c[2].into(), new: c[3].into() })
+        .collect()
+}
+
+pub fn check(project: &Path, env: &[(String, OsString)]) -> Result<Vec<Update>, String> {
+    check_project(project)?;
+    let (ok, output) = run_stoke(project, &["check"], env, &|_| {})?;
+    if !ok {
+        return Err(if network_failed(&output) {
+            "업데이트를 확인하지 못했습니다. 인터넷 연결을 확인하세요.".into()
+        } else {
+            format!("업데이트를 확인하지 못했습니다. {}", last_error(&output))
+        });
+    }
+    Ok(parse_updates(&output))
+}
+
+pub fn update(project: &Path, repo: Option<&str>, env: &[(String, OsString)]) -> Result<(), String> {
+    check_project(project)?;
+    let mut args = vec!["update"];
+    if let Some(repo) = repo {
+        check_repo(repo)?;
+        args.push(repo);
+    }
+    let backup = Backup::take(project);
+    let (ok, output) = run_stoke(project, &args, env, &|_| {})?;
+    if !ok {
+        let message = if network_failed(&output) {
+            "업데이트하지 못했습니다. 인터넷 연결을 확인하세요.".to_string()
+        } else {
+            format!("업데이트하지 못했습니다. {}", last_error(&output))
+        };
+        return Err(backup.restore(message.into()).message);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -432,5 +621,37 @@ mod tests {
         assert!(explain("Error: git ls-remote failed:\nfatal: could not read Username for 'https://github.com': terminal prompts disabled", "x/y").message.contains("찾을 수 없습니다"));
         assert!(explain("fatal: unable to access 'https://github.com/x/y/': Could not resolve host: github.com", "x/y").message.contains("인터넷 연결"));
         assert!(explain("Error: fmtlib/fmt has no tag or branch '99.99'", "fmtlib/fmt").message.contains("99.99 버전이 없습니다"));
+    }
+    #[test]
+    fn reads_installed_libraries() {
+        let text = "cmake_minimum_required(VERSION 3.20)\nproject(demo CXX)\n# stoke_add_package(old/one 1.0)\n#[[\nstoke_add_package(old/two 2.0)\n]]\nstoke_add_package(fmtlib/fmt 12.1.0)\n  stoke_add_package(google/googletest v1.17.0 TARGETS gtest_main OPTIONS gtest_force_shared_crt=ON)\nstoke_add_package(libsdl-org/SDL release-3.2.0 PROVIDES SDL3 TARGETS SDL3::SDL3)\n";
+        let found = parse_installed(text);
+        assert_eq!(found.iter().map(|l| (l.repo.as_str(), l.tag.as_str())).collect::<Vec<_>>(), [("fmtlib/fmt", "12.1.0"), ("google/googletest", "v1.17.0"), ("libsdl-org/SDL", "release-3.2.0")]);
+        assert_eq!(found[1].targets, ["gtest_main"]);
+        assert_eq!(found[2].targets, ["SDL3::SDL3"]);
+    }
+
+    #[test]
+    fn reads_updates() {
+        let output = "Updates available:\n  fmtlib/fmt         12.1.0 -> 12.2.1\n  nlohmann/json      main (1234567) -> main (89abcde)\n\nApply them with 'stoke update', or one with 'stoke update <name>'.\n";
+        assert_eq!(parse_updates(output), [
+            Update { repo: "fmtlib/fmt".into(), old: "12.1.0".into(), new: "12.2.1".into() },
+            Update { repo: "nlohmann/json".into(), old: "main (1234567)".into(), new: "main (89abcde)".into() },
+        ]);
+        assert!(parse_updates("All libraries are up to date.\n").is_empty());
+    }
+
+    #[test]
+    fn finds_the_project_of_the_active_file() {
+        let dir = std::env::temp_dir().join(format!("comfyc-find-{}", std::process::id()));
+        let inner = dir.join("tools").join("inner");
+        fs::create_dir_all(inner.join("src")).unwrap();
+        fs::write(dir.join("CMakeLists.txt"), "project(outer)\n").unwrap();
+        fs::write(inner.join("CMakeLists.txt"), "project(inner)\n").unwrap();
+        assert_eq!(find(&dir, None), Some(dir.clone()));
+        assert_eq!(find(&dir, Some(&inner.join("src").join("main.cpp"))), Some(inner.clone()));
+        assert_eq!(find(&inner, Some(&dir.join("x.cpp"))), Some(inner.clone()));
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(find(&dir, None), None);
     }
 }
